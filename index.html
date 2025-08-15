@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gemini Graph Brainstorm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reactflow@11.11.3/dist/style.css">
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'base': '#1c1c1e',
+              'surface': '#2c2c2e',
+              'overlay': '#3a3a3c',
+              'muted': '#8e8e93',
+              'subtle': '#636366',
+              'text-primary': '#f2f2f7',
+              'text-secondary': '#e5e5ea',
+              'brand': '#0a84ff',
+            },
+            animation: {
+              'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+          'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background-color: #1c1c1e; /* bg-base */
+      }
+      .react-flow__node {
+        border: none;
+        background: none;
+        width: auto;
+        height: auto;
+      }
+      .react-flow__handle {
+        background: #636366 !important; /* bg-subtle */
+        border: 2px solid #2c2c2e !important; /* border-surface */
+      }
+      .react-flow__edge-path {
+        stroke: #636366; /* stroke-subtle */
+        stroke-width: 2px;
+      }
+      .react-flow__node.highlighted-node .node-body, .react-flow__node:hover .node-body {
+        box-shadow: 0 0 0 2px #0a84ff; /* brand color */
+      }
+      .react-flow__edge.highlighted-edge .react-flow__edge-path {
+        stroke: #0a84ff; /* brand color */
+        stroke-width: 3px;
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.19.0",
+    "react": "https://aistudiocdn.com/react@^19.1.1",
+    "react/": "https://aistudiocdn.com/react@^19.1.1/",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
+    "reactflow": "https://aistudiocdn.com/reactflow@^11.11.4"
+  }
+}
+</script>
+<link rel="stylesheet" href="/index.css">
+</head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+  </body>
+</html>
