@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import ReactFlow, { useNodesState, useEdgesState, addEdge, Background, Controls, type Node, type Edge, type OnNodesChange, type OnEdgesChange, type OnConnect, type Connection } from 'reactflow';
-import { generateResponseStream } from './services/geminiService';
+import { generateResponseStream, saveGraph, loadGraph, listGraphs } from './services/apiService';
 import { CustomNode } from './components/CustomNode';
 import { NodeState, NodeData, type ChatTurn } from './types';
 
@@ -61,6 +61,7 @@ const App: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [currentGraphId, setCurrentGraphId] = useState<string | undefined>();
 
   const onConnect: OnConnect = useCallback((params: Connection) => {
     // Allow multiple parents
@@ -163,7 +164,14 @@ const App: React.FC = () => {
     const { context } = getContextForNode(nodeId);
 
     try {
-      const stream = generateResponseStream(context, prompt);
+      // Send graph state to backend for context assembly
+      const graphState = {
+        id: currentGraphId,
+        nodes,
+        edges,
+      };
+
+      const stream = generateResponseStream(context, prompt, nodeId, graphState);
       for await (const chunk of stream) {
         setNodes((nds) =>
           nds.map((n) =>
@@ -189,13 +197,45 @@ const App: React.FC = () => {
         )
       );
     }
-  }, [getContextForNode, setNodes]);
+  }, [getContextForNode, setNodes, nodes, edges, currentGraphId]);
 
   const handleNodeUpdate = useCallback((nodeId: string, data: Partial<NodeData>) => {
       setNodes((nds) =>
           nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...data } } : n))
       );
   }, [setNodes]);
+
+  const handleSaveGraph = useCallback(async () => {
+    try {
+      const graphState = {
+        id: currentGraphId,
+        nodes,
+        edges,
+      };
+      const id = await saveGraph(graphState);
+      setCurrentGraphId(id);
+      alert(`Graph saved successfully! ID: ${id}`);
+    } catch (error) {
+      console.error('Error saving graph:', error);
+      alert('Failed to save graph');
+    }
+  }, [nodes, edges, currentGraphId]);
+
+  const handleLoadGraph = useCallback(async () => {
+    const id = prompt('Enter graph ID to load:');
+    if (!id) return;
+
+    try {
+      const graphState = await loadGraph(id);
+      setNodes(graphState.nodes);
+      setEdges(graphState.edges);
+      setCurrentGraphId(graphState.id);
+      alert('Graph loaded successfully!');
+    } catch (error) {
+      console.error('Error loading graph:', error);
+      alert('Failed to load graph');
+    }
+  }, [setNodes, setEdges]);
 
   const highlightedPath = useMemo(() => {
     if (!hoveredNodeId) return { nodes: [], edges: [] };
@@ -240,13 +280,29 @@ const App: React.FC = () => {
 
   return (
     <div style={{ height: '100vh', width: '100vw', backgroundColor: '#1c1c1e' }}>
-       <button
-          onClick={addNewNode}
-          className="absolute top-4 right-4 z-10 px-4 py-2 text-sm font-semibold text-white bg-brand rounded-full hover:bg-blue-600 transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-base"
-          aria-label="Add new thought node"
-        >
-          Add Thought
-        </button>
+       <div className="absolute top-4 right-4 z-10 flex gap-2">
+         <button
+            onClick={handleSaveGraph}
+            className="px-4 py-2 text-sm font-semibold text-white bg-green-600 rounded-full hover:bg-green-700 transition-colors focus:outline-none focus:ring-2 focus:ring-green-600"
+            aria-label="Save graph"
+          >
+            Save
+          </button>
+          <button
+            onClick={handleLoadGraph}
+            className="px-4 py-2 text-sm font-semibold text-white bg-purple-600 rounded-full hover:bg-purple-700 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600"
+            aria-label="Load graph"
+          >
+            Load
+          </button>
+          <button
+            onClick={addNewNode}
+            className="px-4 py-2 text-sm font-semibold text-white bg-brand rounded-full hover:bg-blue-600 transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-base"
+            aria-label="Add new thought node"
+          >
+            Add Thought
+          </button>
+       </div>
       <CustomNodeContext.Provider value={{
           handleGenerate,
           handleNodeUpdate,
