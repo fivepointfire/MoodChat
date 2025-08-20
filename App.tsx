@@ -155,23 +155,23 @@ const App: React.FC = () => {
   }, [edges, setNodes]);
 
   const handleGenerate = useCallback(async (nodeId: string, prompt: string) => {
+    // First update the node to loading state and capture the prompt
     setNodes((nds) =>
       nds.map((n) =>
         n.id === nodeId ? { ...n, data: { ...n.data, state: NodeState.LOADING, prompt, response: '' } } : n
       )
     );
 
-    const { context } = getContextForNode(nodeId);
-
     try {
-      // Send graph state to backend for context assembly
+      // Send current graph state to backend for context assembly
+      // Backend will calculate context from the graph, ensuring it has the latest parent responses
       const graphState = {
         id: currentGraphId,
         nodes,
         edges,
       };
 
-      const stream = generateResponseStream(context, prompt, nodeId, graphState);
+      const stream = generateResponseStream([], prompt, nodeId, graphState);
       for await (const chunk of stream) {
         setNodes((nds) =>
           nds.map((n) =>
@@ -197,7 +197,7 @@ const App: React.FC = () => {
         )
       );
     }
-  }, [getContextForNode, setNodes, nodes, edges, currentGraphId]);
+  }, [setNodes, nodes, edges, currentGraphId]);
 
   const handleNodeUpdate = useCallback((nodeId: string, data: Partial<NodeData>) => {
       setNodes((nds) =>

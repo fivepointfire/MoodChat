@@ -38,6 +38,10 @@ app.post('/api/generate', async (req: Request, res: Response) => {
 
     // Get conversation context from graph
     const context = getContextForNode(nodeId, graphState);
+    
+    console.log(`🔍 Generating for node: ${nodeId}`);
+    console.log(`📊 Graph has ${graphState.nodes.length} nodes, ${graphState.edges.length} edges`);
+    console.log(`💬 Context turns: ${context.length}`);
 
     // Set up Server-Sent Events
     res.setHeader('Content-Type', 'text/event-stream');

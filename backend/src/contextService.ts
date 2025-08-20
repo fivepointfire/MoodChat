@@ -35,6 +35,13 @@ function findAncestorPaths(nodeId: string, edges: Edge[]): string[][] {
  */
 export function getContextForNode(nodeId: string, graphState: GraphState): ChatTurn[] {
   const ancestorPaths = findAncestorPaths(nodeId, graphState.edges);
+  
+  console.log(`  📍 Finding context for node: ${nodeId}`);
+  console.log(`  🗺️  Ancestor paths found: ${ancestorPaths.length}`);
+  ancestorPaths.forEach((path, i) => {
+    console.log(`     Path ${i + 1}: ${path.join(' → ')}`);
+  });
+  
   const conversationHistory: ChatTurn[] = [];
   const addedNodeIds = new Set<string>();
 
@@ -47,6 +54,8 @@ export function getContextForNode(nodeId: string, graphState: GraphState): ChatT
 
       const node = graphState.nodes.find(n => n.id === id);
       if (node?.data.prompt) {
+        console.log(`     ✅ Adding context from node ${id}: prompt="${node.data.prompt.substring(0, 50)}..."`);
+        
         // Add the user's prompt as a 'user' turn
         conversationHistory.push({
           role: 'user',
@@ -55,15 +64,21 @@ export function getContextForNode(nodeId: string, graphState: GraphState): ChatT
 
         // If a response exists, add it as a 'model' turn
         if (node.data.response && node.data.state === NodeState.GENERATED) {
+          console.log(`     ✅ Adding response from node ${id}: "${node.data.response.substring(0, 50)}..."`);
           conversationHistory.push({
             role: 'model',
             parts: [{ text: node.data.response }]
           });
+        } else {
+          console.log(`     ⚠️  Node ${id} has no response or not GENERATED (state: ${node.data.state})`);
         }
         addedNodeIds.add(id);
+      } else {
+        console.log(`     ❌ Node ${id} not found or has no prompt`);
       }
     });
   });
 
+  console.log(`  ✨ Total context turns: ${conversationHistory.length}`);
   return conversationHistory;
 }
