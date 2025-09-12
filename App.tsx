@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import ReactFlow, { useNodesState, useEdgesState, addEdge, Background, Controls, type Node, type Edge, type OnNodesChange, type OnEdgesChange, type OnConnect, type Connection } from 'reactflow';
 import { generateResponseStream, saveGraph, loadGraph, listGraphs } from './services/apiService';
 import { CustomNode } from './components/CustomNode';
@@ -62,6 +62,18 @@ const App: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [currentGraphId, setCurrentGraphId] = useState<string | undefined>();
+  
+  // Use refs to always have access to latest state
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+  
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
 
   const onConnect: OnConnect = useCallback((params: Connection) => {
     // Allow multiple parents
@@ -69,7 +81,8 @@ const App: React.FC = () => {
   }, [setEdges]);
 
   const addNewNode = useCallback(() => {
-    const newId = (nodes.length + 1).toString() + Date.now().toString();
+    // Generate a cleaner ID: node_<timestamp>_<random>
+    const newId = `node_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const newNode: Node<NodeData> = {
         id: newId,
         type: 'custom',
@@ -86,7 +99,7 @@ const App: React.FC = () => {
         },
     };
     setNodes((nds) => nds.concat(newNode));
-  }, [nodes.length, setNodes]);
+  }, [setNodes]);
 
   const getContextForNode = useCallback((nodeId: string): { context: ChatTurn[]; path: string } => {
     const ancestorPaths = findAncestorPaths(nodeId, edges);
@@ -156,20 +169,26 @@ const App: React.FC = () => {
 
   const handleGenerate = useCallback(async (nodeId: string, prompt: string) => {
     // First update the node to loading state and capture the prompt
-    setNodes((nds) =>
-      nds.map((n) =>
+    let updatedNodes: Node<NodeData>[] = [];
+    setNodes((nds) => {
+      updatedNodes = nds.map((n) =>
         n.id === nodeId ? { ...n, data: { ...n.data, state: NodeState.LOADING, prompt, response: '' } } : n
-      )
-    );
+      );
+      return updatedNodes;
+    });
 
     try {
       // Send current graph state to backend for context assembly
-      // Backend will calculate context from the graph, ensuring it has the latest parent responses
+      // Use refs to get the absolutely latest edges (in case they just changed)
       const graphState = {
         id: currentGraphId,
-        nodes,
-        edges,
+        nodes: updatedNodes,
+        edges: edgesRef.current,
       };
+
+      console.log(`🎯 Frontend: Generating for node ${nodeId}`);
+      console.log(`📊 Sending graph with ${graphState.nodes.length} nodes, ${graphState.edges.length} edges`);
+      console.log(`🔗 Edges:`, graphState.edges);
 
       const stream = generateResponseStream([], prompt, nodeId, graphState);
       for await (const chunk of stream) {
@@ -197,7 +216,7 @@ const App: React.FC = () => {
         )
       );
     }
-  }, [setNodes, nodes, edges, currentGraphId]);
+  }, [setNodes, currentGraphId]);
 
   const handleNodeUpdate = useCallback((nodeId: string, data: Partial<NodeData>) => {
       setNodes((nds) =>
