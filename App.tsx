@@ -2,6 +2,8 @@ import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import ReactFlow, { useNodesState, useEdgesState, addEdge, Background, Controls, type Node, type Edge, type OnNodesChange, type OnEdgesChange, type OnConnect, type Connection } from 'reactflow';
 import { generateResponseStream, saveGraph, loadGraph, listGraphs } from './services/apiService';
 import { CustomNode } from './components/CustomNode';
+import { CollaborationPanel } from './components/CollaborationPanel';
+import { useCollaboration } from './hooks/useCollaboration';
 import { NodeState, NodeData, type ChatTurn } from './types';
 
 const initialNodes: Node<NodeData>[] = [
@@ -62,6 +64,8 @@ const App: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [currentGraphId, setCurrentGraphId] = useState<string | undefined>();
+  const [collaborationRoomId, setCollaborationRoomId] = useState<string>('');
+  const [collaborationEnabled, setCollaborationEnabled] = useState(false);
   
   // Use refs to always have access to latest state
   const nodesRef = useRef(nodes);
@@ -74,6 +78,37 @@ const App: React.FC = () => {
   useEffect(() => {
     edgesRef.current = edges;
   }, [edges]);
+
+  // Check for room ID in URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const roomId = params.get('room');
+    if (roomId) {
+      setCollaborationRoomId(roomId);
+      setCollaborationEnabled(true);
+    }
+  }, []);
+
+  // Collaboration hook
+  const { state: collabState, updateNodes: collabUpdateNodes, updateEdges: collabUpdateEdges } = useCollaboration({
+    roomId: collaborationRoomId,
+    onNodesChange: setNodes,
+    onEdgesChange: setEdges,
+    enabled: collaborationEnabled,
+  });
+
+  // Sync local changes to collaboration
+  useEffect(() => {
+    if (collaborationEnabled && collabUpdateNodes) {
+      collabUpdateNodes(nodes);
+    }
+  }, [nodes, collaborationEnabled, collabUpdateNodes]);
+
+  useEffect(() => {
+    if (collaborationEnabled && collabUpdateEdges) {
+      collabUpdateEdges(edges);
+    }
+  }, [edges, collaborationEnabled, collabUpdateEdges]);
 
   const onConnect: OnConnect = useCallback((params: Connection) => {
     // Allow multiple parents
@@ -256,6 +291,20 @@ const App: React.FC = () => {
     }
   }, [setNodes, setEdges]);
 
+  const handleJoinRoom = useCallback((roomId: string) => {
+    setCollaborationRoomId(roomId);
+    setCollaborationEnabled(true);
+    // Update URL without reload
+    window.history.pushState({}, '', `?room=${roomId}`);
+  }, []);
+
+  const handleLeaveRoom = useCallback(() => {
+    setCollaborationEnabled(false);
+    setCollaborationRoomId('');
+    // Remove room from URL
+    window.history.pushState({}, '', window.location.pathname);
+  }, []);
+
   const highlightedPath = useMemo(() => {
     if (!hoveredNodeId) return { nodes: [], edges: [] };
 
@@ -299,6 +348,13 @@ const App: React.FC = () => {
 
   return (
     <div style={{ height: '100vh', width: '100vw', backgroundColor: '#1c1c1e' }}>
+       <CollaborationPanel
+         roomId={collaborationRoomId}
+         connected={collabState.connected}
+         users={collabState.users}
+         onJoinRoom={handleJoinRoom}
+         onLeaveRoom={handleLeaveRoom}
+       />
        <div className="absolute top-4 right-4 z-10 flex gap-2">
          <button
             onClick={handleSaveGraph}

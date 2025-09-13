@@ -1,9 +1,11 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { createServer } from 'http';
 import { initDatabase, saveGraph, loadGraph, listGraphs, deleteGraph } from './database.js';
 import { initGemini, generateResponseStream } from './geminiService.js';
 import { getContextForNode } from './contextService.js';
+import { setupCollaborationServer, getRoomStats } from './collaborationServer.js';
 import { GenerateRequest, SaveGraphRequest, SaveGraphResponse } from './types.js';
 
 // Load environment variables
@@ -137,14 +139,26 @@ app.delete('/api/graphs/:id', (req: Request, res: Response) => {
   }
 });
 
+// Add collaboration stats endpoint
+app.get('/api/collaboration/stats', (req: Request, res: Response) => {
+  const stats = getRoomStats();
+  res.json(stats);
+});
+
+// Create HTTP server and attach WebSocket
+const httpServer = createServer(app);
+setupCollaborationServer(httpServer);
+
 // Start server
-app.listen(PORT, () => {
+httpServer.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📊 Database: ${DATABASE_PATH}`);
+  console.log(`🔗 WebSocket collaboration on ws://localhost:${PORT}/collaboration`);
 });
 
 // Graceful shutdown
 process.on('SIGINT', () => {
   console.log('\n🛑 Shutting down gracefully...');
+  httpServer.close();
   process.exit(0);
 });
