@@ -1,5 +1,7 @@
 import React, { useState, useContext, useEffect, useRef } from 'react';
 import { Handle, Position, type NodeProps } from 'reactflow';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { NodeState, NodeData } from '../types';
 import { CustomNodeContext } from '../App';
 
@@ -51,8 +53,10 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
               <p className="text-text-secondary whitespace-pre-wrap">{data.prompt}</p>
             </div>
             <div ref={responseRef} className="p-4 text-text-primary prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto">
-               {data.response}
-               <span className="inline-block w-2 h-4 bg-brand ml-1 animate-pulse-fast"></span>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {data.response}
+              </ReactMarkdown>
+              <span className="inline-block w-2 h-4 bg-brand ml-1 animate-pulse-fast"></span>
             </div>
           </>
         );
@@ -65,7 +69,11 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
                 <EditIcon className="w-4 h-4" />
               </button>
             </div>
-            <div ref={responseRef} className="p-4 text-text-primary prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto" dangerouslySetInnerHTML={{ __html: data.response.replace(/\n/g, '<br />') }} />
+            <div ref={responseRef} className="p-4 text-text-primary prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto markdown-content">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {data.response}
+              </ReactMarkdown>
+            </div>
           </>
         );
       case NodeState.EDITING:
