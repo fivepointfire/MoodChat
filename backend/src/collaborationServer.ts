@@ -1,9 +1,11 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import * as Y from 'yjs';
 import { Server } from 'http';
 
 interface Room {
-  doc: Y.Doc;
+  state: {
+    nodes: any[];
+    edges: any[];
+  };
   connections: Set<WebSocket>;
   lastActivity: number;
 }
@@ -25,9 +27,11 @@ setInterval(() => {
 function getOrCreateRoom(roomId: string): Room {
   let room = rooms.get(roomId);
   if (!room) {
-    const doc = new Y.Doc();
     room = {
-      doc,
+      state: {
+        nodes: [],
+        edges: [],
+      },
       connections: new Set(),
       lastActivity: Date.now(),
     };
@@ -58,14 +62,16 @@ export function setupCollaborationServer(server: Server) {
 
     console.log(`👤 User joined room ${roomId} (${room.connections.size} users online)`);
 
-    // Send current document state to new connection
-    const stateVector = Y.encodeStateAsUpdate(room.doc);
-    ws.send(
-      JSON.stringify({
-        type: 'sync',
-        data: Array.from(stateVector),
-      })
-    );
+    // Broadcast user count to all users in room
+    const userCountMessage = JSON.stringify({
+      type: 'user-count',
+      count: room.connections.size,
+    });
+    room.connections.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(userCountMessage);
+      }
+    });
 
     // Handle incoming messages
     ws.on('message', (message: Buffer) => {
@@ -73,31 +79,51 @@ export function setupCollaborationServer(server: Server) {
         const data = JSON.parse(message.toString());
         room.lastActivity = Date.now();
 
-        switch (data.type) {
-          case 'sync':
-            // Apply update to room's Y.Doc
-            const update = new Uint8Array(data.data);
-            Y.applyUpdate(room.doc, update);
+        console.log(`📨 Received in room ${roomId}:`, data.type);
 
-            // Broadcast to all other connections in the room
-            const updateMessage = JSON.stringify({
-              type: 'sync',
-              data: data.data,
+        switch (data.type) {
+          case 'request-state':
+            // Send current room state to the requester
+            console.log(`📤 Sending state: ${room.state.nodes.length} nodes, ${room.state.edges.length} edges`);
+            ws.send(
+              JSON.stringify({
+                type: 'full-state',
+                nodes: room.state.nodes,
+                edges: room.state.edges,
+              })
+            );
+            break;
+
+          case 'nodes-update':
+            // Update room state and broadcast to others
+            room.state.nodes = data.nodes;
+            console.log(`📊 Updated nodes in room: ${data.nodes.length} nodes`);
+
+            const nodesMessage = JSON.stringify({
+              type: 'nodes-update',
+              nodes: data.nodes,
             });
 
             room.connections.forEach((client) => {
               if (client !== ws && client.readyState === WebSocket.OPEN) {
-                client.send(updateMessage);
+                client.send(nodesMessage);
               }
             });
             break;
 
-          case 'awareness':
-            // Broadcast awareness updates (cursor positions, user info, etc.)
-            const awarenessMessage = JSON.stringify(data);
+          case 'edges-update':
+            // Update room state and broadcast to others
+            room.state.edges = data.edges;
+            console.log(`🔗 Updated edges in room: ${data.edges.length} edges`);
+
+            const edgesMessage = JSON.stringify({
+              type: 'edges-update',
+              edges: data.edges,
+            });
+
             room.connections.forEach((client) => {
               if (client !== ws && client.readyState === WebSocket.OPEN) {
-                client.send(awarenessMessage);
+                client.send(edgesMessage);
               }
             });
             break;
@@ -113,13 +139,14 @@ export function setupCollaborationServer(server: Server) {
       room.lastActivity = Date.now();
       console.log(`👋 User left room ${roomId} (${room.connections.size} users online)`);
 
-      // Broadcast user left to remaining connections
-      const leftMessage = JSON.stringify({
-        type: 'user-left',
+      // Broadcast updated user count
+      const userCountMessage = JSON.stringify({
+        type: 'user-count',
+        count: room.connections.size,
       });
       room.connections.forEach((client) => {
         if (client.readyState === WebSocket.OPEN) {
-          client.send(leftMessage);
+          client.send(userCountMessage);
         }
       });
     });
@@ -136,6 +163,8 @@ export function getRoomStats() {
   const stats = Array.from(rooms.entries()).map(([roomId, room]) => ({
     roomId,
     users: room.connections.size,
+    nodes: room.state.nodes.length,
+    edges: room.state.edges.length,
     lastActivity: new Date(room.lastActivity).toISOString(),
   }));
   return stats;

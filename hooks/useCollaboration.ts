@@ -1,5 +1,4 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import * as Y from 'yjs';
 import type { Node, Edge } from 'reactflow';
 import type { NodeData } from '../types';
 
@@ -24,30 +23,18 @@ export function useCollaboration({
 }: UseCollaborationProps) {
   const [state, setState] = useState<CollaborationState>({
     connected: false,
-    users: 0,
+    users: 1,
     roomId,
   });
 
-  const ydocRef = useRef<Y.Doc | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const nodesMapRef = useRef<Y.Map<any> | null>(null);
-  const edgesArrayRef = useRef<Y.Array<any> | null>(null);
-  const isLocalUpdateRef = useRef(false);
+  const isRemoteUpdateRef = useRef(false);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
 
   const connect = useCallback(() => {
     if (!enabled || wsRef.current) return;
 
     console.log(`🔗 Connecting to collaboration room: ${roomId}`);
-
-    // Create Y.Doc
-    const ydoc = new Y.Doc();
-    ydocRef.current = ydoc;
-
-    // Get shared types
-    const nodesMap = ydoc.getMap('nodes');
-    const edgesArray = ydoc.getArray('edges');
-    nodesMapRef.current = nodesMap;
-    edgesArrayRef.current = edgesArray;
 
     // Connect WebSocket
     const wsUrl = `ws://localhost:3001/collaboration?room=${roomId}`;
@@ -57,26 +44,56 @@ export function useCollaboration({
     ws.onopen = () => {
       console.log('✅ Connected to collaboration server');
       setState((s) => ({ ...s, connected: true }));
+      
+      // Request current state
+      ws.send(JSON.stringify({ type: 'request-state' }));
     };
 
     ws.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data);
+        console.log('📨 Received message:', message.type);
 
         switch (message.type) {
-          case 'sync':
-            // Apply remote update
-            const update = new Uint8Array(message.data);
-            Y.applyUpdate(ydoc, update);
+          case 'full-state':
+            // Receive full state from server
+            isRemoteUpdateRef.current = true;
+            if (message.nodes) {
+              console.log(`📊 Received ${message.nodes.length} nodes`);
+              onNodesChange(message.nodes);
+            }
+            if (message.edges) {
+              console.log(`🔗 Received ${message.edges.length} edges`);
+              onEdgesChange(message.edges);
+            }
+            setTimeout(() => {
+              isRemoteUpdateRef.current = false;
+            }, 100);
             break;
 
-          case 'awareness':
-            // Handle user presence updates
-            setState((s) => ({ ...s, users: message.users || s.users }));
+          case 'nodes-update':
+            // Receive node updates
+            isRemoteUpdateRef.current = true;
+            console.log(`📊 Node update received`);
+            onNodesChange(message.nodes);
+            setTimeout(() => {
+              isRemoteUpdateRef.current = false;
+            }, 100);
             break;
 
-          case 'user-left':
-            setState((s) => ({ ...s, users: Math.max(0, s.users - 1) }));
+          case 'edges-update':
+            // Receive edge updates
+            isRemoteUpdateRef.current = true;
+            console.log(`🔗 Edge update received`);
+            onEdgesChange(message.edges);
+            setTimeout(() => {
+              isRemoteUpdateRef.current = false;
+            }, 100);
+            break;
+
+          case 'user-count':
+            setState((s) => ({ ...s, users: message.count }));
+            console.log(`👥 Users in room: ${message.count}`);
             break;
         }
       } catch (error) {
@@ -85,114 +102,56 @@ export function useCollaboration({
     };
 
     ws.onerror = (error) => {
-      console.error('WebSocket error:', error);
+      console.error('❌ WebSocket error:', error);
     };
 
     ws.onclose = () => {
       console.log('🔌 Disconnected from collaboration server');
       setState((s) => ({ ...s, connected: false }));
-    };
-
-    // Listen for local Y.Doc changes and sync to React state
-    const handleNodesChange = () => {
-      if (isLocalUpdateRef.current) return;
-
-      const nodes = Array.from(nodesMap.values()).map((nodeData: any) => ({
-        id: nodeData.id,
-        type: nodeData.type,
-        position: nodeData.position,
-        data: nodeData.data,
-      }));
-
-      onNodesChange(nodes);
-    };
-
-    const handleEdgesChange = () => {
-      if (isLocalUpdateRef.current) return;
-
-      const edges = edgesArray.toArray().map((edgeData: any) => ({
-        id: edgeData.id,
-        source: edgeData.source,
-        target: edgeData.target,
-        animated: edgeData.animated,
-        style: edgeData.style,
-      }));
-
-      onEdgesChange(edges);
-    };
-
-    nodesMap.observe(handleNodesChange);
-    edgesArray.observe(handleEdgesChange);
-
-    // Send Y.Doc updates to server
-    ydoc.on('update', (update: Uint8Array) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'sync',
-            data: Array.from(update),
-          })
-        );
+      wsRef.current = null;
+      
+      // Auto-reconnect after 3 seconds
+      if (enabled) {
+        console.log('🔄 Reconnecting in 3 seconds...');
+        reconnectTimeoutRef.current = setTimeout(() => {
+          connect();
+        }, 3000);
       }
-    });
+    };
 
     return () => {
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
       ws.close();
-      ydoc.destroy();
+      wsRef.current = null;
     };
   }, [enabled, roomId, onNodesChange, onEdgesChange]);
 
   const updateNodes = useCallback((nodes: Node<NodeData>[]) => {
-    if (!nodesMapRef.current) return;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || isRemoteUpdateRef.current) return;
 
-    isLocalUpdateRef.current = true;
-
-    // Update Y.Map with new nodes
-    nodes.forEach((node) => {
-      nodesMapRef.current!.set(node.id, {
-        id: node.id,
-        type: node.type,
-        position: node.position,
-        data: node.data,
-      });
-    });
-
-    // Remove deleted nodes
-    const nodeIds = new Set(nodes.map((n) => n.id));
-    Array.from(nodesMapRef.current.keys()).forEach((id) => {
-      if (!nodeIds.has(id)) {
-        nodesMapRef.current!.delete(id);
-      }
-    });
-
-    setTimeout(() => {
-      isLocalUpdateRef.current = false;
-    }, 0);
+    console.log(`📤 Sending nodes update (${nodes.length} nodes)`);
+    ws.send(
+      JSON.stringify({
+        type: 'nodes-update',
+        nodes: nodes,
+      })
+    );
   }, []);
 
   const updateEdges = useCallback((edges: Edge[]) => {
-    if (!edgesArrayRef.current) return;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || isRemoteUpdateRef.current) return;
 
-    isLocalUpdateRef.current = true;
-
-    // Clear and set new edges
-    const edgesArray = edgesArrayRef.current;
-    edgesArray.delete(0, edgesArray.length);
-    edges.forEach((edge) => {
-      edgesArray.push([
-        {
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          animated: edge.animated,
-          style: edge.style,
-        },
-      ]);
-    });
-
-    setTimeout(() => {
-      isLocalUpdateRef.current = false;
-    }, 0);
+    console.log(`📤 Sending edges update (${edges.length} edges)`);
+    ws.send(
+      JSON.stringify({
+        type: 'edges-update',
+        edges: edges,
+      })
+    );
   }, []);
 
   useEffect(() => {
