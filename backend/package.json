@@ -1,7 +1,7 @@
 {
   "name": "mood-chat-backend",
   "version": "1.0.0",
-  "description": "Backend API for Gemini Graph Brainstorm",
+  "description": "Backend API for Mood Chat Graph Brainstorm",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {

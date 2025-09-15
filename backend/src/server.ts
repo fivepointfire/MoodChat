@@ -21,7 +21,7 @@ app.use(express.json({ limit: '10mb' }));
 
 // Initialize services
 initDatabase(DATABASE_PATH);
-initGemini(process.env.GEMINI_API_KEY!);
+initGemini(process.env.API_KEY || process.env.GEMINI_API_KEY!);
 
 // Health check
 app.get('/api/health', (req: Request, res: Response) => {

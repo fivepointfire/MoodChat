@@ -5,15 +5,15 @@ let ai: GoogleGenAI | null = null;
 
 export function initGemini(apiKey: string) {
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is required');
+    throw new Error('API_KEY is required');
   }
   ai = new GoogleGenAI({ apiKey });
-  console.log('✅ Gemini AI initialized');
+  console.log('✅ AI service initialized');
 }
 
 export async function* generateResponseStream(history: ChatTurn[], prompt: string) {
   if (!ai) {
-    throw new Error('Gemini AI not initialized');
+    throw new Error('AI service not initialized');
   }
 
   const systemInstruction = "You are a brainstorming assistant.";
@@ -23,7 +23,7 @@ export async function* generateResponseStream(history: ChatTurn[], prompt: strin
 
   try {
     const response = await ai.models.generateContentStream({
-      model: "gemini-2.5-flash",
+      model: "gemini-2.0-flash-exp",
       contents: contents,
       config: {
         systemInstruction,
@@ -36,7 +36,7 @@ export async function* generateResponseStream(history: ChatTurn[], prompt: strin
       yield chunk.text;
     }
   } catch (error) {
-    console.error("Gemini API error:", error);
+    console.error("AI API error:", error);
     throw error;
   }
 }
