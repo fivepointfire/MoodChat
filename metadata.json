@@ -1,5 +1,5 @@
 {
-  "name": "Gemini Graph Brainstorm",
+  "name": "Mood Chat - Graph Brainstorm",
   "description": "An application that allows users to brainstorm with an AI in a graph-based, non-linear conversation space, where the graph structure defines the memory and meaning of the conversation.",
   "requestFramePermissions": []
 }

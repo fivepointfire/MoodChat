@@ -4,7 +4,7 @@
 
 - Node.js v18 or higher
 - npm or yarn
-- Gemini API key ([Get one here](https://aistudio.google.com/app/apikey))
+- AI API key (Google AI / Gemini - [Get one here](https://aistudio.google.com/app/apikey))
 
 ## Quick Start
 
@@ -17,7 +17,7 @@ cd backend
 Create a `.env` file in the `backend` directory:
 
 ```env
-GEMINI_API_KEY=your_actual_api_key_here
+API_KEY=your_actual_api_key_here
 PORT=3001
 DATABASE_PATH=./data/graphs.db
 NODE_ENV=development
@@ -38,7 +38,7 @@ npm run dev
 You should see:
 ```
 ✅ Database initialized
-✅ Gemini AI initialized
+✅ AI service initialized
 🚀 Server running on http://localhost:3001
 📊 Database: ./data/graphs.db
 ```
@@ -135,7 +135,7 @@ Open your browser and navigate to: http://localhost:3000
 
 ### Backend won't start
 
-- **Error**: `GEMINI_API_KEY is required`
+- **Error**: `API_KEY is required`
   - Solution: Make sure you created the `.env` file in the `backend` directory with your API key
 
 - **Error**: `Port 3001 already in use`

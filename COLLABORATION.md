@@ -2,7 +2,7 @@
 
 ## 🌟 Features
 
-Your Gemini Graph Brainstorm app now supports **real-time multi-user collaboration**!
+Your Mood Chat Graph Brainstorm app now supports **real-time multi-user collaboration**!
 
 - ✅ **Live Sync** - All changes sync instantly across all users
 - ✅ **Shareable Links** - Generate and share room links

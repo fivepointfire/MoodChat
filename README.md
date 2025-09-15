@@ -2,14 +2,14 @@
 <img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
 </div>
 
-# Gemini Graph Brainstorm
+# Mood Chat - Graph Brainstorm
 
 A graph-based AI brainstorming application with backend API for secure LLM integration and persistent storage.
 
 ## Architecture
 
 - **Frontend**: React + TypeScript + Vite + ReactFlow
-- **Backend**: Node.js + Express + SQLite + Gemini AI
+- **Backend**: Node.js + Express + SQLite + AI API Integration
 - **Features**: 
   - Graph-based conversation visualization
   - Context-aware AI responses
@@ -35,7 +35,7 @@ A graph-based AI brainstorming application with backend API for secure LLM integ
 
 3. Create `.env` file:
    ```bash
-   GEMINI_API_KEY=your_api_key_here
+   API_KEY=your_api_key_here
    PORT=3001
    DATABASE_PATH=./data/graphs.db
    NODE_ENV=development
