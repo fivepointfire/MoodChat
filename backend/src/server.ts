@@ -5,8 +5,10 @@ import { createServer } from 'http';
 import { initDatabase, saveGraph, loadGraph, listGraphs, deleteGraph } from './database.js';
 import { initGemini, generateResponseStream } from './geminiService.js';
 import { getContextForNode } from './contextService.js';
+import { getContextForNode as getEnhancedContext, updateNodeRelationships, ContextPropagationConfig } from './enhancedContextService.js';
+import { initEmbeddingService, generateEmbedding, updateNodeEmbedding } from './embeddingService.js';
 import { setupCollaborationServer, getRoomStats } from './collaborationServer.js';
-import { GenerateRequest, SaveGraphRequest, SaveGraphResponse } from './types.js';
+import { GenerateRequest, SaveGraphRequest, SaveGraphResponse, EmbeddingRequest, EmbeddingResponse, SimilaritySearchRequest, SimilaritySearchResponse } from './types.js';
 
 // Load environment variables
 dotenv.config();
@@ -22,6 +24,7 @@ app.use(express.json({ limit: '10mb' }));
 // Initialize services
 initDatabase(DATABASE_PATH);
 initGemini(process.env.API_KEY || process.env.GEMINI_API_KEY!);
+initEmbeddingService(process.env.API_KEY || process.env.GEMINI_API_KEY!);
 
 // Health check
 app.get('/api/health', (req: Request, res: Response) => {
@@ -31,18 +34,29 @@ app.get('/api/health', (req: Request, res: Response) => {
 // Generate AI response with streaming
 app.post('/api/generate', async (req: Request, res: Response) => {
   try {
-    const { nodeId, prompt, graphState } = req.body as GenerateRequest;
+    const { nodeId, prompt, graphState, contextMode = 'short', maxParents = 10, topK = 5 } = req.body as GenerateRequest;
 
     if (!nodeId || !prompt || !graphState) {
       res.status(400).json({ error: 'Missing required fields: nodeId, prompt, graphState' });
       return;
     }
 
-    // Get conversation context from graph
-    const context = getContextForNode(nodeId, graphState);
+    // Update node relationships
+    const updatedGraphState = updateNodeRelationships(graphState);
+
+    // Get conversation context using enhanced context service
+    const config: ContextPropagationConfig = {
+      mode: contextMode,
+      maxParents,
+      topK,
+      useWeights: true,
+      includeTimestamps: true
+    };
+
+    const context = await getEnhancedContext(nodeId, updatedGraphState, config);
     
-    console.log(`🔍 Generating for node: ${nodeId}`);
-    console.log(`📊 Graph has ${graphState.nodes.length} nodes, ${graphState.edges.length} edges`);
+    console.log(`🔍 Generating for node: ${nodeId} (mode: ${contextMode})`);
+    console.log(`📊 Graph has ${updatedGraphState.nodes.length} nodes, ${updatedGraphState.edges.length} edges`);
     console.log(`💬 Context turns: ${context.length}`);
 
     // Set up Server-Sent Events
@@ -136,6 +150,83 @@ app.delete('/api/graphs/:id', (req: Request, res: Response) => {
   } catch (error) {
     console.error('Delete graph error:', error);
     res.status(500).json({ error: 'Failed to delete graph' });
+  }
+});
+
+// Generate embedding for text
+app.post('/api/embedding', async (req: Request, res: Response) => {
+  try {
+    const { text, nodeId } = req.body as EmbeddingRequest;
+
+    if (!text) {
+      res.status(400).json({ error: 'Missing required field: text' });
+      return;
+    }
+
+    const embedding = await generateEmbedding(text);
+    res.json({ embedding, nodeId } as EmbeddingResponse);
+  } catch (error) {
+    console.error('Embedding endpoint error:', error);
+    res.status(500).json({ error: 'Failed to generate embedding' });
+  }
+});
+
+// Search for similar nodes
+app.post('/api/similarity', async (req: Request, res: Response) => {
+  try {
+    const { nodeId, topK, graphState } = req.body as SimilaritySearchRequest;
+
+    if (!nodeId || !graphState) {
+      res.status(400).json({ error: 'Missing required fields: nodeId, graphState' });
+      return;
+    }
+
+    const currentNode = graphState.nodes.find(n => n.id === nodeId)?.data;
+    if (!currentNode) {
+      res.status(404).json({ error: 'Node not found' });
+      return;
+    }
+
+    // Generate embedding if not exists
+    let queryEmbedding = currentNode.embedding;
+    if (!queryEmbedding) {
+      queryEmbedding = await generateEmbedding(`${currentNode.prompt}\n\n${currentNode.response}`.trim());
+    }
+
+    // Search for similar nodes
+    const { vectorDB } = await import('./vectorDatabase.js');
+    const similarNodes = vectorDB.searchSimilar(queryEmbedding, topK || 5);
+
+    const response: SimilaritySearchResponse = {
+      similarNodes: similarNodes.map(({ nodeId, nodeData, similarity }) => ({
+        nodeId,
+        text: nodeData.text,
+        similarity
+      }))
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Similarity search endpoint error:', error);
+    res.status(500).json({ error: 'Failed to search similar nodes' });
+  }
+});
+
+// Update node embedding
+app.post('/api/update-embedding', async (req: Request, res: Response) => {
+  try {
+    const { nodeData } = req.body;
+
+    if (!nodeData) {
+      res.status(400).json({ error: 'Missing required field: nodeData' });
+      return;
+    }
+
+    const updatedNode = await updateNodeEmbedding(nodeData);
+    res.json(updatedNode);
+  } catch (error) {
+    console.error('Update embedding endpoint error:', error);
+    res.status(500).json({ error: 'Failed to update embedding' });
   }
 });
 

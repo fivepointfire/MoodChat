@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { GraphState } from './types.js';
 import { mkdir } from 'fs/promises';
 import { dirname } from 'path';
+import { vectorDB } from './vectorDatabase.js';
 
 let db: Database.Database;
 
@@ -31,6 +32,15 @@ export function saveGraph(graphState: GraphState): string {
   const id = graphState.id || generateId();
   const now = new Date().toISOString();
   
+  // Update vector database with current nodes
+  try {
+    const nodeDataList = graphState.nodes.map(node => node.data);
+    vectorDB.initialize(nodeDataList);
+    console.log(`✅ Updated vector database with ${nodeDataList.length} nodes`);
+  } catch (error) {
+    console.error('Error updating vector database:', error);
+  }
+  
   const stmt = db.prepare(`
     INSERT OR REPLACE INTO graphs (id, nodes, edges, created_at, updated_at)
     VALUES (?, ?, ?, COALESCE((SELECT created_at FROM graphs WHERE id = ?), ?), ?)
@@ -54,13 +64,24 @@ export function loadGraph(id: string): GraphState | null {
 
   if (!row) return null;
 
-  return {
+  const graphState = {
     id: row.id,
     nodes: JSON.parse(row.nodes),
     edges: JSON.parse(row.edges),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+
+  // Initialize vector database with loaded nodes
+  try {
+    const nodeDataList = graphState.nodes.map(node => node.data);
+    vectorDB.initialize(nodeDataList);
+    console.log(`✅ Loaded vector database with ${nodeDataList.length} nodes`);
+  } catch (error) {
+    console.error('Error initializing vector database:', error);
+  }
+
+  return graphState;
 }
 
 export function listGraphs(): Array<{ id: string; createdAt: string; updatedAt: string; nodeCount: number }> {

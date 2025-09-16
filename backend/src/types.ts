@@ -12,6 +12,13 @@ export interface NodeData {
   response: string;
   state: NodeState;
   contextPath: string;
+  // Enhanced fields for context propagation
+  embedding?: number[]; // Vector representation of the text
+  parents: string[]; // List of parent node IDs
+  children: string[]; // List of child node IDs
+  weightMap: Record<string, number>; // Map of parent ID -> weight for weighted merge
+  timestamp: string; // ISO timestamp for chronological relevance
+  text: string; // Combined text (prompt + response) for embedding
 }
 
 export interface Node {
@@ -27,6 +34,7 @@ export interface Edge {
   target: string;
   animated?: boolean;
   style?: Record<string, any>;
+  weight?: number; // Weight for context propagation
 }
 
 export interface GraphState {
@@ -46,6 +54,9 @@ export interface GenerateRequest {
   nodeId: string;
   prompt: string;
   graphState: GraphState;
+  contextMode?: 'short' | 'long'; // Context propagation mode
+  maxParents?: number; // Max parents for short-term context
+  topK?: number; // Top-k similar nodes for long-term context
 }
 
 export interface SaveGraphRequest {
@@ -55,4 +66,38 @@ export interface SaveGraphRequest {
 export interface SaveGraphResponse {
   id: string;
   message: string;
+}
+
+// New types for vector operations
+export interface EmbeddingRequest {
+  text: string;
+  nodeId: string;
+}
+
+export interface EmbeddingResponse {
+  embedding: number[];
+  nodeId: string;
+}
+
+export interface SimilaritySearchRequest {
+  nodeId: string;
+  topK: number;
+  graphState: GraphState;
+}
+
+export interface SimilaritySearchResponse {
+  similarNodes: Array<{
+    nodeId: string;
+    text: string;
+    similarity: number;
+  }>;
+}
+
+// Context propagation types
+export interface ContextPropagationConfig {
+  mode: 'short' | 'long';
+  maxParents: number;
+  topK: number;
+  useWeights: boolean;
+  includeTimestamps: boolean;
 }

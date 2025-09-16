@@ -17,6 +17,11 @@ const initialNodes: Node<NodeData>[] = [
       response: '',
       state: NodeState.EDITING,
       contextPath: '1',
+      parents: [],
+      children: [],
+      weightMap: {},
+      timestamp: new Date().toISOString(),
+      text: 'What is the core concept of quantum computing?',
     },
   },
 ];
@@ -66,6 +71,9 @@ const App: React.FC = () => {
   const [currentGraphId, setCurrentGraphId] = useState<string | undefined>();
   const [collaborationRoomId, setCollaborationRoomId] = useState<string>('');
   const [collaborationEnabled, setCollaborationEnabled] = useState(false);
+  const [contextMode, setContextMode] = useState<'short' | 'long'>('short');
+  const [maxParents, setMaxParents] = useState<number>(10);
+  const [topK, setTopK] = useState<number>(5);
   
   // Use refs to always have access to latest state
   const nodesRef = useRef(nodes);
@@ -118,6 +126,7 @@ const App: React.FC = () => {
   const addNewNode = useCallback(() => {
     // Generate a cleaner ID: node_<timestamp>_<random>
     const newId = `node_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const timestamp = new Date().toISOString();
     const newNode: Node<NodeData> = {
         id: newId,
         type: 'custom',
@@ -131,6 +140,11 @@ const App: React.FC = () => {
             response: '',
             state: NodeState.EDITING,
             contextPath: newId,
+            parents: [],
+            children: [],
+            weightMap: {},
+            timestamp,
+            text: '',
         },
     };
     setNodes((nds) => nds.concat(newNode));
@@ -185,13 +199,30 @@ const App: React.FC = () => {
         // If the node is a root, its path is just its own ID.
         const finalPath = newPath || node.id;
 
-        if (node.data.contextPath !== finalPath) {
+        // Update parents and children based on edges
+        const incomingEdges = edges.filter(e => e.target === node.id);
+        const outgoingEdges = edges.filter(e => e.source === node.id);
+        const parents = incomingEdges.map(e => e.source);
+        const children = outgoingEdges.map(e => e.target);
+        
+        // Create weight map from edges
+        const weightMap: Record<string, number> = {};
+        incomingEdges.forEach(edge => {
+          weightMap[edge.source] = edge.weight || 1.0;
+        });
+
+        if (node.data.contextPath !== finalPath || 
+            JSON.stringify(node.data.parents) !== JSON.stringify(parents) ||
+            JSON.stringify(node.data.children) !== JSON.stringify(children)) {
           hasChanged = true;
           return {
             ...node,
             data: {
               ...node.data,
               contextPath: finalPath,
+              parents,
+              children,
+              weightMap,
             },
           };
         }
@@ -225,7 +256,7 @@ const App: React.FC = () => {
       console.log(`📊 Sending graph with ${graphState.nodes.length} nodes, ${graphState.edges.length} edges`);
       console.log(`🔗 Edges:`, graphState.edges);
 
-      const stream = generateResponseStream([], prompt, nodeId, graphState);
+      const stream = generateResponseStream([], prompt, nodeId, graphState, contextMode, maxParents, topK);
       for await (const chunk of stream) {
         setNodes((nds) =>
           nds.map((n) =>
@@ -255,7 +286,18 @@ const App: React.FC = () => {
 
   const handleNodeUpdate = useCallback((nodeId: string, data: Partial<NodeData>) => {
       setNodes((nds) =>
-          nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...data } } : n))
+          nds.map((n) => {
+            if (n.id === nodeId) {
+              const updatedData = { ...n.data, ...data };
+              // Update text field when prompt or response changes
+              if (data.prompt !== undefined || data.response !== undefined) {
+                updatedData.text = `${updatedData.prompt}\n\n${updatedData.response}`.trim();
+                updatedData.timestamp = new Date().toISOString();
+              }
+              return { ...n, data: updatedData };
+            }
+            return n;
+          })
       );
   }, [setNodes]);
 
@@ -355,28 +397,71 @@ const App: React.FC = () => {
          onJoinRoom={handleJoinRoom}
          onLeaveRoom={handleLeaveRoom}
        />
-       <div className="absolute top-4 right-4 z-10 flex gap-2">
-         <button
-            onClick={handleSaveGraph}
-            className="px-4 py-2 text-sm font-semibold text-white bg-green-600 rounded-full hover:bg-green-700 transition-colors focus:outline-none focus:ring-2 focus:ring-green-600"
-            aria-label="Save graph"
-          >
-            Save
-          </button>
-          <button
-            onClick={handleLoadGraph}
-            className="px-4 py-2 text-sm font-semibold text-white bg-purple-600 rounded-full hover:bg-purple-700 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600"
-            aria-label="Load graph"
-          >
-            Load
-          </button>
-          <button
-            onClick={addNewNode}
-            className="px-4 py-2 text-sm font-semibold text-white bg-brand rounded-full hover:bg-blue-600 transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-base"
-            aria-label="Add new thought node"
-          >
-            Add Thought
-          </button>
+       <div className="absolute top-4 right-4 z-10 flex flex-col gap-2">
+         <div className="flex gap-2">
+           <button
+              onClick={handleSaveGraph}
+              className="px-4 py-2 text-sm font-semibold text-white bg-green-600 rounded-full hover:bg-green-700 transition-colors focus:outline-none focus:ring-2 focus:ring-green-600"
+              aria-label="Save graph"
+            >
+              Save
+            </button>
+            <button
+              onClick={handleLoadGraph}
+              className="px-4 py-2 text-sm font-semibold text-white bg-purple-600 rounded-full hover:bg-purple-700 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600"
+              aria-label="Load graph"
+            >
+              Load
+            </button>
+            <button
+              onClick={addNewNode}
+              className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600"
+              aria-label="Add new thought node"
+            >
+              Add Thought
+            </button>
+         </div>
+         
+         {/* Context Mode Selector */}
+         <div className="flex items-center gap-2 bg-gray-800/50 backdrop-blur-sm rounded-lg p-2">
+           <span className="text-xs text-gray-300">Context:</span>
+           <select
+             value={contextMode}
+             onChange={(e) => setContextMode(e.target.value as 'short' | 'long')}
+             className="text-xs bg-gray-700 text-white rounded px-2 py-1 border border-gray-600"
+           >
+             <option value="short">Short-term (Direct)</option>
+             <option value="long">Long-term (Vector)</option>
+           </select>
+           
+           {contextMode === 'short' && (
+             <div className="flex items-center gap-1">
+               <span className="text-xs text-gray-300">Max Parents:</span>
+               <input
+                 type="number"
+                 value={maxParents}
+                 onChange={(e) => setMaxParents(parseInt(e.target.value) || 10)}
+                 className="w-16 text-xs bg-gray-700 text-white rounded px-1 py-1 border border-gray-600"
+                 min="1"
+                 max="50"
+               />
+             </div>
+           )}
+           
+           {contextMode === 'long' && (
+             <div className="flex items-center gap-1">
+               <span className="text-xs text-gray-300">Top K:</span>
+               <input
+                 type="number"
+                 value={topK}
+                 onChange={(e) => setTopK(parseInt(e.target.value) || 5)}
+                 className="w-16 text-xs bg-gray-700 text-white rounded px-1 py-1 border border-gray-600"
+                 min="1"
+                 max="20"
+               />
+             </div>
+           )}
+         </div>
        </div>
       <CustomNodeContext.Provider value={{
           handleGenerate,

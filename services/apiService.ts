@@ -8,6 +8,30 @@ export interface GraphState {
   edges: any[];
 }
 
+export interface EmbeddingRequest {
+  text: string;
+  nodeId: string;
+}
+
+export interface EmbeddingResponse {
+  embedding: number[];
+  nodeId: string;
+}
+
+export interface SimilaritySearchRequest {
+  nodeId: string;
+  topK: number;
+  graphState: GraphState;
+}
+
+export interface SimilaritySearchResponse {
+  similarNodes: Array<{
+    nodeId: string;
+    text: string;
+    similarity: number;
+  }>;
+}
+
 /**
  * Generate AI response via backend with streaming
  */
@@ -15,7 +39,10 @@ export async function* generateResponseStream(
   history: ChatTurn[], 
   prompt: string,
   nodeId: string,
-  graphState: GraphState
+  graphState: GraphState,
+  contextMode: 'short' | 'long' = 'short',
+  maxParents: number = 10,
+  topK: number = 5
 ): AsyncGenerator<string, void, unknown> {
   const response = await fetch(`${API_BASE_URL}/api/generate`, {
     method: 'POST',
@@ -26,6 +53,9 @@ export async function* generateResponseStream(
       nodeId,
       prompt,
       graphState,
+      contextMode,
+      maxParents,
+      topK,
     }),
   });
 
@@ -137,4 +167,65 @@ export async function deleteGraph(id: string): Promise<void> {
   if (!response.ok) {
     throw new Error('Failed to delete graph');
   }
+}
+
+/**
+ * Generate embedding for text
+ */
+export async function generateEmbedding(text: string, nodeId: string): Promise<EmbeddingResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/embedding`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ text, nodeId }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to generate embedding');
+  }
+
+  return response.json();
+}
+
+/**
+ * Search for similar nodes
+ */
+export async function searchSimilarNodes(
+  nodeId: string, 
+  graphState: GraphState, 
+  topK: number = 5
+): Promise<SimilaritySearchResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/similarity`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ nodeId, topK, graphState }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to search similar nodes');
+  }
+
+  return response.json();
+}
+
+/**
+ * Update node embedding
+ */
+export async function updateNodeEmbedding(nodeData: any): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/api/update-embedding`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ nodeData }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to update embedding');
+  }
+
+  return response.json();
 }
