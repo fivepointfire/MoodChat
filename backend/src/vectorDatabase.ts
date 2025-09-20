@@ -1,9 +1,9 @@
-import { IndexFlatL2 } from 'faiss-node';
 import { NodeData } from './types.js';
+import fetch from 'node-fetch';
+
+const FAISS_URL = process.env.FAISS_URL || 'http://localhost:6333';
 
 export class VectorDatabase {
-  private index: IndexFlatL2 | null = null;
-  private nodeMap: Map<number, string> = new Map(); // index -> nodeId
   private nodeDataMap: Map<string, NodeData> = new Map(); // nodeId -> NodeData
   private dimension: number = 768; // Default embedding dimension for text-embedding-004
 
@@ -11,213 +11,115 @@ export class VectorDatabase {
     this.dimension = dimension;
   }
 
-  /**
-   * Initialize the vector database with existing nodes
-   */
-  initialize(nodes: NodeData[]): void {
-    if (nodes.length === 0) {
-      this.index = new IndexFlatL2(this.dimension);
-      return;
-    }
+  // Initialize the vector database with existing nodes
+  async initialize(nodes: NodeData[]): Promise<void> {
+    this.nodeDataMap.clear();
+    await this.ensureIndex();
 
-    const embeddings: number[][] = [];
-    nodes.forEach((node, idx) => {
+    const points = [] as Array<{ id: string; vector: number[]; payload?: any }>;
+    for (const node of nodes) {
       if (node.embedding && node.embedding.length === this.dimension) {
-        embeddings.push(node.embedding);
-        this.nodeMap.set(idx, node.id);
         this.nodeDataMap.set(node.id, node);
+        points.push({ id: node.id, vector: node.embedding, payload: { text: node.text } });
       }
-    });
-
-    if (embeddings.length > 0) {
-      this.index = new IndexFlatL2(this.dimension);
-      this.index.add(embeddings);
-      console.log(`✅ Vector database initialized with ${embeddings.length} embeddings`);
-    } else {
-      this.index = new IndexFlatL2(this.dimension);
-      console.log('✅ Vector database initialized (empty)');
     }
+    if (points.length) {
+      await this.upsert(points);
+    }
+    console.log(`✅ Vector database initialized with ${points.length} embeddings (FAISS service)`);
   }
 
-  /**
-   * Add a node with its embedding to the vector database
-   */
-  addNode(node: NodeData): void {
+  // Add a node with its embedding to the vector database
+  async addNode(node: NodeData): Promise<void> {
     if (!node.embedding || node.embedding.length !== this.dimension) {
       console.warn(`⚠️ Node ${node.id} has invalid embedding, skipping vector database`);
       return;
     }
-
-    if (!this.index) {
-      this.index = new IndexFlatL2(this.dimension);
-    }
-
-    const currentSize = this.index.ntotal();
-    this.index.add([node.embedding]);
-    this.nodeMap.set(currentSize, node.id);
     this.nodeDataMap.set(node.id, node);
-    
-    console.log(`✅ Added node ${node.id} to vector database (total: ${currentSize + 1})`);
+    await this.upsert([{ id: node.id, vector: node.embedding, payload: { text: node.text } }]);
+    console.log(`✅ Added node ${node.id} to vector database (total: ${this.nodeDataMap.size})`);
   }
 
-  /**
-   * Update a node's embedding in the vector database
-   */
-  updateNode(node: NodeData): void {
+  // Update a node's embedding in the vector database
+  async updateNode(node: NodeData): Promise<void> {
     if (!node.embedding || node.embedding.length !== this.dimension) {
       console.warn(`⚠️ Node ${node.id} has invalid embedding, skipping vector database update`);
       return;
     }
-
-    // Find the index of the node
-    let nodeIndex = -1;
-    for (const [index, nodeId] of this.nodeMap.entries()) {
-      if (nodeId === node.id) {
-        nodeIndex = index;
-        break;
-      }
-    }
-
-    if (nodeIndex === -1) {
-      // Node not found, add it
-      this.addNode(node);
-      return;
-    }
-
-    // Update the embedding at the specific index
-    // Note: FAISS doesn't support direct updates, so we need to rebuild
-    this.rebuildIndex();
     this.nodeDataMap.set(node.id, node);
-    
+    await this.upsert([{ id: node.id, vector: node.embedding, payload: { text: node.text } }]);
     console.log(`✅ Updated node ${node.id} in vector database`);
   }
 
-  /**
-   * Remove a node from the vector database
-   */
-  removeNode(nodeId: string): void {
-    const nodeIndex = this.findNodeIndex(nodeId);
-    if (nodeIndex === -1) {
-      console.warn(`⚠️ Node ${nodeId} not found in vector database`);
-      return;
-    }
-
-    // FAISS doesn't support direct removal, so we rebuild without this node
-    this.rebuildIndex();
+  // Remove a node from the vector database
+  async removeNode(nodeId: string): Promise<void> {
     this.nodeDataMap.delete(nodeId);
-    
+    await this.request('/remove', { ids: [nodeId] });
     console.log(`✅ Removed node ${nodeId} from vector database`);
   }
 
-  /**
-   * Search for similar nodes using vector similarity
-   */
-  searchSimilar(queryEmbedding: number[], topK: number = 5): Array<{
+  // Search for similar nodes using cosine similarity
+  async searchSimilar(queryEmbedding: number[], topK: number = 5): Promise<Array<{
     nodeId: string;
     nodeData: NodeData;
     similarity: number;
-  }> {
-    if (!this.index || this.index.ntotal() === 0) {
+  }>> {
+    if (!queryEmbedding || queryEmbedding.length !== this.dimension) {
+      console.warn(`⚠️ Query embedding dimension mismatch: expected ${this.dimension}, got ${queryEmbedding?.length}`);
       return [];
     }
-
-    if (queryEmbedding.length !== this.dimension) {
-      console.warn(`⚠️ Query embedding dimension mismatch: expected ${this.dimension}, got ${queryEmbedding.length}`);
-      return [];
-    }
-
-    try {
-      const { distances, labels } = this.index.search([queryEmbedding], topK);
-      
-      const results: Array<{
-        nodeId: string;
-        nodeData: NodeData;
-        similarity: number;
-      }> = [];
-
-      for (let i = 0; i < labels[0].length; i++) {
-        const nodeIndex = labels[0][i];
-        const distance = distances[0][i];
-        const nodeId = this.nodeMap.get(nodeIndex);
-        
-        if (nodeId) {
-          const nodeData = this.nodeDataMap.get(nodeId);
-          if (nodeData) {
-            // Convert distance to similarity (lower distance = higher similarity)
-            const similarity = 1 / (1 + distance);
-            results.push({
-              nodeId,
-              nodeData,
-              similarity
-            });
-          }
-        }
+    await this.ensureIndex();
+    const res = await this.request('/search', { vector: queryEmbedding, top_k: topK });
+    const results: Array<{ nodeId: string; nodeData: NodeData; similarity: number }> = [];
+    for (const item of res.results || []) {
+      const id = String(item.id);
+      const nodeData = this.nodeDataMap.get(id);
+      if (nodeData) {
+        results.push({ nodeId: id, nodeData, similarity: item.similarity as number });
       }
-
-      return results;
-    } catch (error) {
-      console.error('Error searching vector database:', error);
-      return [];
     }
+    return results;
   }
 
-  /**
-   * Get all nodes in the database
-   */
+  // Get all nodes in the database
   getAllNodes(): NodeData[] {
     return Array.from(this.nodeDataMap.values());
   }
 
-  /**
-   * Get node count
-   */
+  // Get node count
   getNodeCount(): number {
     return this.nodeDataMap.size;
   }
 
-  /**
-   * Clear all data
-   */
-  clear(): void {
-    this.index = new IndexFlatL2(this.dimension);
-    this.nodeMap.clear();
+  // Clear all data
+  async clear(): Promise<void> {
     this.nodeDataMap.clear();
+    await this.request('/clear', {});
     console.log('✅ Vector database cleared');
   }
 
-  /**
-   * Find the index of a node in the vector database
-   */
-  private findNodeIndex(nodeId: string): number {
-    for (const [index, id] of this.nodeMap.entries()) {
-      if (id === nodeId) {
-        return index;
-      }
-    }
-    return -1;
+  private async ensureIndex(): Promise<void> {
+    await this.request('/init', { dimension: this.dimension, metric: 'cosine' });
   }
 
-  /**
-   * Rebuild the entire index (used for updates/removals)
-   */
-  private rebuildIndex(): void {
-    const allNodes = Array.from(this.nodeDataMap.values());
-    const embeddings: number[][] = [];
-    
-    this.nodeMap.clear();
-    
-    allNodes.forEach((node, idx) => {
-      if (node.embedding && node.embedding.length === this.dimension) {
-        embeddings.push(node.embedding);
-        this.nodeMap.set(idx, node.id);
-      }
-    });
+  private async upsert(points: Array<{ id: string; vector: number[]; payload?: any }>): Promise<void> {
+    await this.request('/upsert', { points });
+  }
 
-    if (embeddings.length > 0) {
-      this.index = new IndexFlatL2(this.dimension);
-      this.index.add(embeddings);
-    } else {
-      this.index = new IndexFlatL2(this.dimension);
+  private async request(path: string, body: any): Promise<any> {
+    const resp = await fetch(`${FAISS_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    } as any);
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`FAISS service error ${resp.status}: ${text}`);
+    }
+    try {
+      return await resp.json();
+    } catch {
+      return {};
     }
   }
 }

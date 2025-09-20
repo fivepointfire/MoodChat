@@ -7,6 +7,7 @@ import { initGemini, generateResponseStream } from './geminiService.js';
 import { getContextForNode } from './contextService.js';
 import { getContextForNode as getEnhancedContext, updateNodeRelationships, ContextPropagationConfig } from './enhancedContextService.js';
 import { initEmbeddingService, generateEmbedding, updateNodeEmbedding } from './embeddingService.js';
+import { reparentNode, removeNode, mergeNodes, splitNode, updateEdgeWeights, recomputeAllEmbeddings, findCycles, breakCycles } from './graphOperations.js';
 import { setupCollaborationServer, getRoomStats } from './collaborationServer.js';
 import { GenerateRequest, SaveGraphRequest, SaveGraphResponse, EmbeddingRequest, EmbeddingResponse, SimilaritySearchRequest, SimilaritySearchResponse } from './types.js';
 
@@ -227,6 +228,152 @@ app.post('/api/update-embedding', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Update embedding endpoint error:', error);
     res.status(500).json({ error: 'Failed to update embedding' });
+  }
+});
+
+// Graph operations endpoints
+
+// Reparent a node
+app.post('/api/graph/reparent', (req: Request, res: Response) => {
+  try {
+    const { graphState, nodeId, newParentIds, weights } = req.body;
+
+    if (!graphState || !nodeId || !newParentIds) {
+      res.status(400).json({ error: 'Missing required fields: graphState, nodeId, newParentIds' });
+      return;
+    }
+
+    const updatedGraph = reparentNode(graphState, nodeId, newParentIds, weights || {});
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Reparent node error:', error);
+    res.status(500).json({ error: 'Failed to reparent node' });
+  }
+});
+
+// Remove a node
+app.post('/api/graph/remove-node', (req: Request, res: Response) => {
+  try {
+    const { graphState, nodeId } = req.body;
+
+    if (!graphState || !nodeId) {
+      res.status(400).json({ error: 'Missing required fields: graphState, nodeId' });
+      return;
+    }
+
+    const updatedGraph = removeNode(graphState, nodeId);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Remove node error:', error);
+    res.status(500).json({ error: 'Failed to remove node' });
+  }
+});
+
+// Merge two nodes
+app.post('/api/graph/merge-nodes', async (req: Request, res: Response) => {
+  try {
+    const { graphState, sourceNodeId, targetNodeId } = req.body;
+
+    if (!graphState || !sourceNodeId || !targetNodeId) {
+      res.status(400).json({ error: 'Missing required fields: graphState, sourceNodeId, targetNodeId' });
+      return;
+    }
+
+    const updatedGraph = await mergeNodes(graphState, sourceNodeId, targetNodeId);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Merge nodes error:', error);
+    res.status(500).json({ error: 'Failed to merge nodes' });
+  }
+});
+
+// Split a node
+app.post('/api/graph/split-node', (req: Request, res: Response) => {
+  try {
+    const { graphState, nodeId, splitPoints } = req.body;
+
+    if (!graphState || !nodeId || !splitPoints) {
+      res.status(400).json({ error: 'Missing required fields: graphState, nodeId, splitPoints' });
+      return;
+    }
+
+    const updatedGraph = splitNode(graphState, nodeId, splitPoints);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Split node error:', error);
+    res.status(500).json({ error: 'Failed to split node' });
+  }
+});
+
+// Update edge weights
+app.post('/api/graph/update-weights', (req: Request, res: Response) => {
+  try {
+    const { graphState, edgeUpdates } = req.body;
+
+    if (!graphState || !edgeUpdates) {
+      res.status(400).json({ error: 'Missing required fields: graphState, edgeUpdates' });
+      return;
+    }
+
+    const updatedGraph = updateEdgeWeights(graphState, edgeUpdates);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Update weights error:', error);
+    res.status(500).json({ error: 'Failed to update weights' });
+  }
+});
+
+// Recompute all embeddings
+app.post('/api/graph/recompute-embeddings', async (req: Request, res: Response) => {
+  try {
+    const { graphState } = req.body;
+
+    if (!graphState) {
+      res.status(400).json({ error: 'Missing required field: graphState' });
+      return;
+    }
+
+    const updatedGraph = await recomputeAllEmbeddings(graphState);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Recompute embeddings error:', error);
+    res.status(500).json({ error: 'Failed to recompute embeddings' });
+  }
+});
+
+// Find cycles
+app.post('/api/graph/find-cycles', (req: Request, res: Response) => {
+  try {
+    const { graphState } = req.body;
+
+    if (!graphState) {
+      res.status(400).json({ error: 'Missing required field: graphState' });
+      return;
+    }
+
+    const cycles = findCycles(graphState);
+    res.json({ cycles });
+  } catch (error) {
+    console.error('Find cycles error:', error);
+    res.status(500).json({ error: 'Failed to find cycles' });
+  }
+});
+
+// Break cycles
+app.post('/api/graph/break-cycles', (req: Request, res: Response) => {
+  try {
+    const { graphState } = req.body;
+
+    if (!graphState) {
+      res.status(400).json({ error: 'Missing required field: graphState' });
+      return;
+    }
+
+    const updatedGraph = breakCycles(graphState);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Break cycles error:', error);
+    res.status(500).json({ error: 'Failed to break cycles' });
   }
 });
 

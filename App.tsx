@@ -3,6 +3,7 @@ import ReactFlow, { useNodesState, useEdgesState, addEdge, Background, Controls,
 import { generateResponseStream, saveGraph, loadGraph, listGraphs } from './services/apiService';
 import { CustomNode } from './components/CustomNode';
 import { CollaborationPanel } from './components/CollaborationPanel';
+import { GraphOperationsPanel } from './components/GraphOperationsPanel';
 import { useCollaboration } from './hooks/useCollaboration';
 import { NodeState, NodeData, type ChatTurn } from './types';
 
@@ -74,6 +75,8 @@ const App: React.FC = () => {
   const [contextMode, setContextMode] = useState<'short' | 'long'>('short');
   const [maxParents, setMaxParents] = useState<number>(10);
   const [topK, setTopK] = useState<number>(5);
+  const [showGraphOperations, setShowGraphOperations] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | undefined>();
   
   // Use refs to always have access to latest state
   const nodesRef = useRef(nodes);
@@ -122,6 +125,10 @@ const App: React.FC = () => {
     // Allow multiple parents
     setEdges((eds) => addEdge({ ...params, animated: true, style: { strokeWidth: 2 } }, eds));
   }, [setEdges]);
+
+  const onNodeClick = useCallback((event: React.MouseEvent, node: Node) => {
+    setSelectedNodeId(node.id);
+  }, []);
 
   const addNewNode = useCallback(() => {
     // Generate a cleaner ID: node_<timestamp>_<random>
@@ -208,7 +215,7 @@ const App: React.FC = () => {
         // Create weight map from edges
         const weightMap: Record<string, number> = {};
         incomingEdges.forEach(edge => {
-          weightMap[edge.source] = edge.weight || 1.0;
+          weightMap[edge.source] = (edge as any).weight || 1.0;
         });
 
         if (node.data.contextPath !== finalPath || 
@@ -420,6 +427,13 @@ const App: React.FC = () => {
             >
               Add Thought
             </button>
+            <button
+              onClick={() => setShowGraphOperations(true)}
+              className="px-4 py-2 text-sm font-semibold text-white bg-gray-600 rounded-full hover:bg-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-600"
+              aria-label="Graph operations"
+            >
+              Graph Ops
+            </button>
          </div>
          
          {/* Context Mode Selector */}
@@ -474,6 +488,7 @@ const App: React.FC = () => {
           onNodesChange={onNodesChange as OnNodesChange}
           onEdgesChange={onEdgesChange as OnEdgesChange}
           onConnect={onConnect}
+          onNodeClick={onNodeClick}
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: 0.2 }}
@@ -486,6 +501,24 @@ const App: React.FC = () => {
        <div className="absolute bottom-4 left-4 text-muted text-xs p-2 bg-surface/50 backdrop-blur-sm rounded-lg">
           Click 'Add Thought' to create a new node. Drag from the bottom of a node to the top of another to create a connection.
        </div>
+
+       {/* Graph Operations Panel */}
+       {showGraphOperations && (
+         <GraphOperationsPanel
+           graphState={{
+             id: currentGraphId,
+             nodes,
+             edges
+           }}
+           onGraphUpdate={(newGraphState) => {
+             setNodes(newGraphState.nodes);
+             setEdges(newGraphState.edges);
+             setCurrentGraphId(newGraphState.id);
+           }}
+           selectedNodeId={selectedNodeId}
+           onClose={() => setShowGraphOperations(false)}
+         />
+       )}
     </div>
   );
 };

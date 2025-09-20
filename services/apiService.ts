@@ -229,3 +229,159 @@ export async function updateNodeEmbedding(nodeData: any): Promise<any> {
 
   return response.json();
 }
+
+/**
+ * Graph operations
+ */
+
+// Reparent a node
+export async function reparentNode(
+  graphState: GraphState,
+  nodeId: string,
+  newParentIds: string[],
+  weights: Record<string, number> = {}
+): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/reparent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState, nodeId, newParentIds, weights }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to reparent node');
+  }
+
+  return response.json();
+}
+
+// Remove a node
+export async function removeNode(graphState: GraphState, nodeId: string): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/remove-node`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState, nodeId }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to remove node');
+  }
+
+  return response.json();
+}
+
+// Merge two nodes
+export async function mergeNodes(
+  graphState: GraphState,
+  sourceNodeId: string,
+  targetNodeId: string
+): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/merge-nodes`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState, sourceNodeId, targetNodeId }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to merge nodes');
+  }
+
+  return response.json();
+}
+
+// Split a node
+export async function splitNode(
+  graphState: GraphState,
+  nodeId: string,
+  splitPoints: Array<{ prompt: string; response: string }>
+): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/split-node`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState, nodeId, splitPoints }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to split node');
+  }
+
+  return response.json();
+}
+
+// Update edge weights
+export async function updateEdgeWeights(
+  graphState: GraphState,
+  edgeUpdates: Array<{ edgeId: string; weight: number }>
+): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/update-weights`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState, edgeUpdates }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to update weights');
+  }
+
+  return response.json();
+}
+
+// Recompute all embeddings
+export async function recomputeAllEmbeddings(graphState: GraphState): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/recompute-embeddings`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to recompute embeddings');
+  }
+
+  return response.json();
+}
+
+// Find cycles
+export async function findCycles(graphState: GraphState): Promise<{ cycles: string[][] }> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/find-cycles`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to find cycles');
+  }
+
+  return response.json();
+}
+
+// Break cycles
+export async function breakCycles(graphState: GraphState): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/break-cycles`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ graphState }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to break cycles');
+  }
+
+  return response.json();
+}
