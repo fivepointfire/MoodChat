@@ -7,8 +7,10 @@ if not exist faiss_service\.venv (
 )
 
 call faiss_service\.venv\Scripts\activate.bat
-pip install --upgrade pip
-pip install -r faiss_service\requirements.txt
+REM Ensure pip is available and up to date, then install requirements
+python -m ensurepip --upgrade
+python -m pip install --upgrade pip
+python -m pip install -r faiss_service\requirements.txt
 
 set PORT=6333
 echo Starting FAISS service on port %PORT%

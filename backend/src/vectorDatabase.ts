@@ -99,6 +99,17 @@ export class VectorDatabase {
   }
 
   private async ensureIndex(): Promise<void> {
+    // Check current FAISS status; only (re)initialize if needed
+    try {
+      const stats = await this.requestGet('/stats');
+      const isInitialized = !!stats && stats.initialized === true;
+      const dimMatches = stats && Number(stats.dimension) === this.dimension;
+      if (isInitialized && dimMatches) {
+        return;
+      }
+    } catch {
+      // If stats fails, fall through to init
+    }
     await this.request('/init', { dimension: this.dimension, metric: 'cosine' });
   }
 
@@ -111,6 +122,22 @@ export class VectorDatabase {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    } as any);
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`FAISS service error ${resp.status}: ${text}`);
+    }
+    try {
+      return await resp.json();
+    } catch {
+      return {};
+    }
+  }
+
+  private async requestGet(path: string): Promise<any> {
+    const resp = await fetch(`${FAISS_URL}${path}`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' }
     } as any);
     if (!resp.ok) {
       const text = await resp.text();

@@ -1,7 +1,6 @@
 # Real-Time Collaboration Guide
 
 ## 🌟 Features
-
 Your Mood Chat Graph Brainstorm app now supports **real-time multi-user collaboration**!
 
 - ✅ **Live Sync** - All changes sync instantly across all users

@@ -20,12 +20,18 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   }
 
   try {
-    const result = await ai.models.embedContent({
+    // Use current SDK signature: a single `contents` item with parts/text
+    // Support both legacy and current response shapes on readback.
+    const result: any = await (ai as any).models.embedContent({
       model: 'text-embedding-004',
-      content: { parts: [{ text }] }
+      contents: [
+        { role: 'user', parts: [{ text }] }
+      ]
     });
 
-    const embedding = result.embedding.values;
+    const embedding: number[] =
+      result?.embedding?.values ?? // older shape
+      result?.embeddings?.[0]?.values; // current shape
     if (!embedding || embedding.length === 0) {
       throw new Error('No embedding returned from API');
     }

@@ -5,11 +5,11 @@ import { createServer } from 'http';
 import { initDatabase, saveGraph, loadGraph, listGraphs, deleteGraph } from './database.js';
 import { initGemini, generateResponseStream } from './geminiService.js';
 import { getContextForNode } from './contextService.js';
-import { getContextForNode as getEnhancedContext, updateNodeRelationships, ContextPropagationConfig } from './enhancedContextService.js';
+import { getContextForNode as getEnhancedContext, updateNodeRelationships } from './enhancedContextService.js';
 import { initEmbeddingService, generateEmbedding, updateNodeEmbedding } from './embeddingService.js';
 import { reparentNode, removeNode, mergeNodes, splitNode, updateEdgeWeights, recomputeAllEmbeddings, findCycles, breakCycles } from './graphOperations.js';
 import { setupCollaborationServer, getRoomStats } from './collaborationServer.js';
-import { GenerateRequest, SaveGraphRequest, SaveGraphResponse, EmbeddingRequest, EmbeddingResponse, SimilaritySearchRequest, SimilaritySearchResponse } from './types.js';
+import { GenerateRequest, SaveGraphRequest, SaveGraphResponse, EmbeddingRequest, EmbeddingResponse, SimilaritySearchRequest, SimilaritySearchResponse, ContextPropagationConfig } from './types.js';
 
 // Load environment variables
 dotenv.config();
@@ -196,7 +196,7 @@ app.post('/api/similarity', async (req: Request, res: Response) => {
 
     // Search for similar nodes
     const { vectorDB } = await import('./vectorDatabase.js');
-    const similarNodes = vectorDB.searchSimilar(queryEmbedding, topK || 5);
+    const similarNodes = await vectorDB.searchSimilar(queryEmbedding, topK || 5);
 
     const response: SimilaritySearchResponse = {
       similarNodes: similarNodes.map(({ nodeId, nodeData, similarity }) => ({
@@ -338,6 +338,54 @@ app.post('/api/graph/recompute-embeddings', async (req: Request, res: Response) 
   } catch (error) {
     console.error('Recompute embeddings error:', error);
     res.status(500).json({ error: 'Failed to recompute embeddings' });
+  }
+});
+
+// Explicitly (re)initialize FAISS with current graph nodes and await completion
+app.post('/api/vector/initialize', async (req: Request, res: Response) => {
+  try {
+    const { graphState } = req.body;
+    if (!graphState || !graphState.nodes) {
+      res.status(400).json({ error: 'Missing required field: graphState' });
+      return;
+    }
+    const { vectorDB } = await import('./vectorDatabase.js');
+    const nodeDataList = graphState.nodes.map((n: any) => n.data);
+    await vectorDB.initialize(nodeDataList);
+    res.json({ status: 'ok', upserted: nodeDataList.filter((d: any) => Array.isArray(d.embedding)).length });
+  } catch (error) {
+    console.error('Vector initialize error:', error);
+    res.status(500).json({ error: 'Failed to initialize vector database' });
+  }
+});
+
+// Debug: vector database stats (node map count) and IDs present
+app.get('/api/vector/debug-stats', async (req: Request, res: Response) => {
+  try {
+    const { vectorDB } = await import('./vectorDatabase.js');
+    const nodes = vectorDB.getAllNodes();
+    res.json({ nodeCount: nodes.length, ids: nodes.map(n => n.id) });
+  } catch (error) {
+    console.error('Vector debug-stats error:', error);
+    res.status(500).json({ error: 'Failed to get vector stats' });
+  }
+});
+
+// Debug: embed provided text and run FAISS search, return raw backend results
+app.post('/api/vector/search', async (req: Request, res: Response) => {
+  try {
+    const { text, topK = 5 } = req.body as { text: string; topK?: number };
+    if (!text) {
+      res.status(400).json({ error: 'Missing required field: text' });
+      return;
+    }
+    const { vectorDB } = await import('./vectorDatabase.js');
+    const embedding = await generateEmbedding(text);
+    const results = await vectorDB.searchSimilar(embedding, topK);
+    res.json({ count: results.length, results });
+  } catch (error) {
+    console.error('Vector text search error:', error);
+    res.status(500).json({ error: 'Failed to search with text' });
   }
 });
 

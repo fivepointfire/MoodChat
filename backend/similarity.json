@@ -1,0 +1,19 @@
+﻿{
+    "similarNodes":  [
+                         {
+                             "nodeId":  "a",
+                             "text":  "Cats\n\nCats are small furry animals.",
+                             "similarity":  1
+                         },
+                         {
+                             "nodeId":  "b",
+                             "text":  "Dogs\n\nDogs are loyal companions.",
+                             "similarity":  0.5327353477478027
+                         },
+                         {
+                             "nodeId":  "c",
+                             "text":  "Coffee\n\nCoffee is a brewed drink.",
+                             "similarity":  0.4402382969856262
+                         }
+                     ]
+}
