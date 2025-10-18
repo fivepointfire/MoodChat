@@ -107,7 +107,8 @@ export function getShortTermContext(
 export async function getLongTermContext(
   nodeId: string,
   graphState: GraphState,
-  topK: number = 5
+  topK: number = 5,
+  scope: 'global' | 'ancestors' | 'ancestors_with_fallback' = 'ancestors_with_fallback'
 ): Promise<ChatTurn[]> {
   const currentNode = graphState.nodes.find(n => n.id === nodeId)?.data;
   if (!currentNode) {
@@ -126,10 +127,36 @@ export async function getLongTermContext(
     }
   }
 
-  // Search for similar nodes
-  const similarNodes = vectorDB.searchSimilar(queryEmbedding, topK);
-  
-  console.log(`🔍 Long-term context: Found ${similarNodes.length} similar nodes`);
+  // Build ancestor ID set if needed
+  const ancestorIdSet = new Set<string>();
+  if (scope !== 'global') {
+    const paths = findAncestorPaths(nodeId, graphState.edges);
+    for (const p of paths) {
+      for (const id of p) {
+        if (id !== nodeId) ancestorIdSet.add(id);
+      }
+    }
+  }
+
+  // Search for similar nodes (gather extra for filtering)
+  const rawSimilarNodes = await vectorDB.searchSimilar(queryEmbedding, Math.max(topK * 5, topK));
+
+  let filtered = rawSimilarNodes;
+  if (scope === 'ancestors' || scope === 'ancestors_with_fallback') {
+    const inAncestors = rawSimilarNodes.filter(r => ancestorIdSet.has(r.nodeId));
+    if (scope === 'ancestors') {
+      filtered = inAncestors;
+    } else {
+      // ancestors_with_fallback: fill remaining from global (excluding ancestors and self)
+      const remainingNeeded = Math.max(0, topK - inAncestors.length);
+      const globalFill = rawSimilarNodes.filter(r => !ancestorIdSet.has(r.nodeId) && r.nodeId !== nodeId);
+      filtered = [...inAncestors, ...globalFill.slice(0, remainingNeeded)];
+    }
+  }
+
+  const similarNodes = filtered.slice(0, topK);
+
+  console.log(`🔍 Long-term context (${scope}): candidates=${rawSimilarNodes.length}, selected=${similarNodes.length}`);
 
   const conversationHistory: ChatTurn[] = [];
   const addedNodeIds = new Set<string>();
@@ -214,7 +241,8 @@ export async function getContextForNode(
     maxParents: 10,
     topK: 5,
     useWeights: true,
-    includeTimestamps: true
+    includeTimestamps: true,
+    scope: 'ancestors_with_fallback'
   }
 ): Promise<ChatTurn[]> {
   console.log(`🎯 Getting context for node ${nodeId} with mode: ${config.mode}`);
@@ -222,7 +250,7 @@ export async function getContextForNode(
   if (config.mode === 'short') {
     return getShortTermContext(nodeId, graphState, config.maxParents);
   } else {
-    return getLongTermContext(nodeId, graphState, config.topK);
+    return getLongTermContext(nodeId, graphState, config.topK, config.scope || 'ancestors_with_fallback');
   }
 }
 

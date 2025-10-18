@@ -100,4 +100,9 @@ export interface ContextPropagationConfig {
   topK: number;
   useWeights: boolean;
   includeTimestamps: boolean;
+  // New: control candidate scope for long-term context
+  // - 'global': search entire graph
+  // - 'ancestors': restrict to ancestor subgraph only
+  // - 'ancestors_with_fallback': prefer ancestors, then fill from global
+  scope?: 'global' | 'ancestors' | 'ancestors_with_fallback';
 }

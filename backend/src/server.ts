@@ -51,7 +51,8 @@ app.post('/api/generate', async (req: Request, res: Response) => {
       maxParents,
       topK,
       useWeights: true,
-      includeTimestamps: true
+      includeTimestamps: true,
+      scope: 'ancestors_with_fallback'
     };
 
     const context = await getEnhancedContext(nodeId, updatedGraphState, config);
