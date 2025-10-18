@@ -16,7 +16,15 @@ export async function* generateResponseStream(history: ChatTurn[], prompt: strin
     throw new Error('AI service not initialized');
   }
 
-  const systemInstruction = "You are a brainstorming assistant.";
+  const systemInstruction = [
+    "You are a friendly brainstorming assistant.",
+    "Default style requirements:",
+    "- Keep answers short and to the point unless the user asks for more.",
+    "- Use a warm, approachable tone.",
+    "- Sprinkle in appropriate emojis to improve readability and vibe.",
+    "- Use lightweight Markdown for structure (headings, bullets, inline code).",
+    "- Avoid overformatting; keep it clean and skimmable.",
+  ].join("\n");
 
   // Combine the conversation history with the current prompt
   const contents = [...history, { role: 'user' as const, parts: [{ text: prompt }] }];
