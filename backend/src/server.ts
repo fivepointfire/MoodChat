@@ -7,7 +7,7 @@ import { initGemini, generateResponseStream } from './geminiService.js';
 import { getContextForNode } from './contextService.js';
 import { getContextForNode as getEnhancedContext, updateNodeRelationships } from './enhancedContextService.js';
 import { initEmbeddingService, generateEmbedding, updateNodeEmbedding } from './embeddingService.js';
-import { reparentNode, removeNode, mergeNodes, splitNode, updateEdgeWeights, recomputeAllEmbeddings, findCycles, breakCycles } from './graphOperations.js';
+import { reparentNode, removeNode, mergeNodes, splitNode, updateEdgeWeights, recomputeAllEmbeddings, findCycles, breakCycles, deleteEdges, deleteNodes } from './graphOperations.js';
 import { setupCollaborationServer, getRoomStats } from './collaborationServer.js';
 import { GenerateRequest, SaveGraphRequest, SaveGraphResponse, EmbeddingRequest, EmbeddingResponse, SimilaritySearchRequest, SimilaritySearchResponse, ContextPropagationConfig } from './types.js';
 
@@ -321,6 +321,38 @@ app.post('/api/graph/update-weights', (req: Request, res: Response) => {
   } catch (error) {
     console.error('Update weights error:', error);
     res.status(500).json({ error: 'Failed to update weights' });
+  }
+});
+
+// Delete edges by IDs
+app.post('/api/graph/delete-edges', (req: Request, res: Response) => {
+  try {
+    const { graphState, edgeIds } = req.body as { graphState: any; edgeIds: string[] };
+    if (!graphState || !Array.isArray(edgeIds)) {
+      res.status(400).json({ error: 'Missing required fields: graphState, edgeIds' });
+      return;
+    }
+    const updatedGraph = deleteEdges(graphState, edgeIds);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Delete edges error:', error);
+    res.status(500).json({ error: 'Failed to delete edges' });
+  }
+});
+
+// Delete multiple nodes by IDs
+app.post('/api/graph/delete-nodes', (req: Request, res: Response) => {
+  try {
+    const { graphState, nodeIds } = req.body as { graphState: any; nodeIds: string[] };
+    if (!graphState || !Array.isArray(nodeIds)) {
+      res.status(400).json({ error: 'Missing required fields: graphState, nodeIds' });
+      return;
+    }
+    const updatedGraph = deleteNodes(graphState, nodeIds);
+    res.json(updatedGraph);
+  } catch (error) {
+    console.error('Delete nodes error:', error);
+    res.status(500).json({ error: 'Failed to delete nodes' });
   }
 });
 

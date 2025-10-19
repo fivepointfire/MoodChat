@@ -385,3 +385,29 @@ export async function breakCycles(graphState: GraphState): Promise<GraphState> {
 
   return response.json();
 }
+
+// Delete edges by IDs
+export async function deleteEdgesApi(graphState: GraphState, edgeIds: string[]): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/delete-edges`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ graphState, edgeIds })
+  });
+  if (!response.ok) {
+    throw new Error('Failed to delete edges');
+  }
+  return response.json();
+}
+
+// Delete multiple nodes by IDs
+export async function deleteNodesApi(graphState: GraphState, nodeIds: string[]): Promise<GraphState> {
+  const response = await fetch(`${API_BASE_URL}/api/graph/delete-nodes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ graphState, nodeIds })
+  });
+  if (!response.ok) {
+    throw new Error('Failed to delete nodes');
+  }
+  return response.json();
+}

@@ -432,3 +432,32 @@ export function breakCycles(graphState: GraphState): GraphState {
     edges: filteredEdges
   };
 }
+
+/**
+ * Delete specific edges by ID
+ */
+export function deleteEdges(graphState: GraphState, edgeIds: string[]): GraphState {
+  const idSet = new Set(edgeIds);
+  const filteredEdges = graphState.edges.filter(e => !idSet.has(e.id));
+
+  // Recompute each node's weightMap based on remaining incoming edges
+  const updatedNodes = graphState.nodes.map(node => {
+    const incoming = filteredEdges.filter(e => e.target === node.id);
+    const weightMap: Record<string, number> = {};
+    incoming.forEach(e => { weightMap[e.source] = e.weight || 1.0; });
+    return { ...node, data: { ...node.data, weightMap } };
+  });
+
+  return { ...graphState, nodes: updatedNodes, edges: filteredEdges };
+}
+
+/**
+ * Delete multiple nodes (and their incident edges)
+ */
+export function deleteNodes(graphState: GraphState, nodeIds: string[]): GraphState {
+  let state = graphState;
+  for (const id of nodeIds) {
+    state = removeNode(state, id);
+  }
+  return state;
+}
