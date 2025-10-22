@@ -8,7 +8,9 @@ import {
   updateEdgeWeights, 
   recomputeAllEmbeddings, 
   findCycles, 
-  breakCycles 
+  breakCycles,
+  deleteEdgesApi,
+  deleteNodesApi 
 } from '../services/apiService';
 
 interface GraphOperationsPanelProps {
@@ -111,6 +113,23 @@ export const GraphOperationsPanel: React.FC<GraphOperationsPanelProps> = ({
     await handleOperation(() => breakCycles(graphState));
   };
 
+  const handleDeleteEdges = async () => {
+    const idsInput = prompt('Enter Edge IDs to delete (comma-separated):');
+    if (!idsInput) return;
+    const edgeIds = idsInput.split(',').map(id => id.trim()).filter(Boolean);
+    if (edgeIds.length === 0) return;
+    await handleOperation(() => deleteEdgesApi(graphState, edgeIds));
+  };
+
+  const handleDeleteNodesBatch = async () => {
+    const idsInput = prompt('Enter Node IDs to delete (comma-separated):');
+    if (!idsInput) return;
+    const nodeIds = idsInput.split(',').map(id => id.trim()).filter(Boolean);
+    if (nodeIds.length === 0) return;
+    if (!confirm(`Delete ${nodeIds.length} node(s)? This will also remove connected edges.`)) return;
+    await handleOperation(() => deleteNodesApi(graphState, nodeIds));
+  };
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4 max-h-[80vh] overflow-y-auto">
@@ -206,6 +225,24 @@ export const GraphOperationsPanel: React.FC<GraphOperationsPanelProps> = ({
             className="w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-600 text-white px-4 py-2 rounded"
           >
             Break Cycles
+          </button>
+
+          <div className="pt-4 border-t border-gray-700" />
+
+          <button
+            onClick={handleDeleteEdges}
+            disabled={isLoading}
+            className="w-full bg-gray-600 hover:bg-gray-700 disabled:bg-gray-600 text-white px-4 py-2 rounded"
+          >
+            Delete Edges (by IDs)
+          </button>
+
+          <button
+            onClick={handleDeleteNodesBatch}
+            disabled={isLoading}
+            className="w-full bg-gray-600 hover:bg-gray-700 disabled:bg-gray-600 text-white px-4 py-2 rounded"
+          >
+            Delete Nodes (by IDs)
           </button>
         </div>
 
