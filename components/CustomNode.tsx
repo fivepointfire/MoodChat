@@ -75,9 +75,7 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
                 <button onClick={onEditClick} className="p-1.5 rounded-full bg-overlay/50 text-muted hover:text-text-primary hover:bg-overlay" aria-label="Edit node">
                   <EditIcon className="w-4 h-4" />
                 </button>
-                <button onClick={onDeleteClick} className="p-1.5 rounded-full bg-red-600/90 text-white hover:bg-red-700" aria-label="Delete node">
-                  ×
-                </button>
+                <button onClick={onDeleteClick} className="p-1.5 rounded-full bg-gray-700/70 text-gray-200 border border-white/10 opacity-60 hover:opacity-100 hover:bg-gray-700/90" aria-label="Delete node">×</button>
               </div>
             </div>
             <div ref={responseRef} className="p-4 text-text-primary prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto markdown-content">
@@ -91,7 +89,7 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
       default:
         return (
           <div className="p-4 flex flex-col gap-3 relative">
-            <button onClick={onDeleteClick} className="absolute top-2 right-2 p-1.5 rounded-full bg-red-600/90 text-white hover:bg-red-700" aria-label="Delete node">×</button>
+            <button onClick={onDeleteClick} className="absolute top-2 right-2 p-1.5 rounded-full bg-gray-700/70 text-gray-200 border border-white/10 opacity-60 hover:opacity-100 hover:bg-gray-700/90" aria-label="Delete node">×</button>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
