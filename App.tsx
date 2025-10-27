@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import ReactFlow, { useNodesState, useEdgesState, addEdge, Background, Controls, type Node, type Edge, type OnNodesChange, type OnEdgesChange, type OnConnect, type Connection } from 'reactflow';
-import { generateResponseStream, saveGraph, loadGraph, listGraphs } from './services/apiService';
+import { generateResponseStream, saveGraph, loadGraph, listGraphs, deleteNodesApi, deleteEdgesApi } from './services/apiService';
 import { CustomNode } from './components/CustomNode';
+import { CustomEdge } from './components/CustomEdge';
 import { CollaborationPanel } from './components/CollaborationPanel';
 import { GraphOperationsPanel } from './components/GraphOperationsPanel';
 import { useCollaboration } from './hooks/useCollaboration';
@@ -31,12 +32,18 @@ const nodeTypes = {
   custom: CustomNode,
 };
 
+const edgeTypes = {
+  custom: CustomEdge,
+};
+
 // Create a context to provide handlers to custom nodes without prop drilling
 // which is complex with React Flow's node rendering.
 export const CustomNodeContext = React.createContext<{
     handleGenerate: (nodeId: string, prompt: string) => Promise<void>;
     handleNodeUpdate: (nodeId: string, data: Partial<NodeData>) => void;
     setHoveredNodeId: React.Dispatch<React.SetStateAction<string | null>>;
+    handleDeleteNode: (nodeId: string) => void;
+    handleDeleteEdge: (edgeId: string) => void;
 } | null>(null);
 
 // Helper function to find all ancestor paths for a given node.
@@ -123,7 +130,7 @@ const App: React.FC = () => {
 
   const onConnect: OnConnect = useCallback((params: Connection) => {
     // Allow multiple parents
-    setEdges((eds) => addEdge({ ...params, animated: true, style: { strokeWidth: 2 } }, eds));
+    setEdges((eds) => addEdge({ ...params, type: 'custom', animated: true, style: { strokeWidth: 2 } }, eds));
   }, [setEdges]);
 
   const onNodeClick = useCallback((event: React.MouseEvent, node: Node) => {
@@ -308,6 +315,28 @@ const App: React.FC = () => {
       );
   }, [setNodes]);
 
+  const handleDeleteNode = useCallback(async (nodeId: string) => {
+    try {
+      const graphState = { id: currentGraphId, nodes: nodesRef.current, edges: edgesRef.current };
+      const updated = await deleteNodesApi(graphState, [nodeId]);
+      setNodes(updated.nodes);
+      setEdges(updated.edges);
+    } catch (e) {
+      console.error('Delete node failed', e);
+    }
+  }, [currentGraphId, setNodes, setEdges]);
+
+  const handleDeleteEdge = useCallback(async (edgeId: string) => {
+    try {
+      const graphState = { id: currentGraphId, nodes: nodesRef.current, edges: edgesRef.current };
+      const updated = await deleteEdgesApi(graphState, [edgeId]);
+      setNodes(updated.nodes);
+      setEdges(updated.edges);
+    } catch (e) {
+      console.error('Delete edge failed', e);
+    }
+  }, [currentGraphId, setNodes, setEdges]);
+
   const handleSaveGraph = useCallback(async () => {
     try {
       const graphState = {
@@ -390,6 +419,7 @@ const App: React.FC = () => {
   const edgesWithHighlight = useMemo(() => {
     return edges.map(e => ({
         ...e,
+        type: 'custom',
         className: highlightedPath.edges.includes(e.id) ? 'highlighted-edge' : ''
     }));
   }, [edges, highlightedPath]);
@@ -481,6 +511,8 @@ const App: React.FC = () => {
           handleGenerate,
           handleNodeUpdate,
           setHoveredNodeId,
+          handleDeleteNode,
+          handleDeleteEdge,
        }}>
         <ReactFlow
           nodes={nodesWithHighlight}
@@ -490,6 +522,7 @@ const App: React.FC = () => {
           onConnect={onConnect}
           onNodeClick={onNodeClick}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           fitView
           fitViewOptions={{ padding: 0.2 }}
           proOptions={{ hideAttribution: true }}
@@ -504,20 +537,20 @@ const App: React.FC = () => {
 
        {/* Graph Operations Panel */}
        {showGraphOperations && (
-         <GraphOperationsPanel
-           graphState={{
-             id: currentGraphId,
-             nodes,
-             edges
-           }}
-           onGraphUpdate={(newGraphState) => {
-             setNodes(newGraphState.nodes);
-             setEdges(newGraphState.edges);
-             setCurrentGraphId(newGraphState.id);
-           }}
-           selectedNodeId={selectedNodeId}
-           onClose={() => setShowGraphOperations(false)}
-         />
+        <GraphOperationsPanel
+          graphState={{
+            id: currentGraphId,
+            nodes,
+            edges
+          }}
+          onGraphUpdate={(newGraphState) => {
+            setNodes(newGraphState.nodes);
+            setEdges(newGraphState.edges);
+            setCurrentGraphId(newGraphState.id);
+          }}
+          selectedNodeId={selectedNodeId}
+          onClose={() => setShowGraphOperations(false)}
+        />
        )}
     </div>
   );

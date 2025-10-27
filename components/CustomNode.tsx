@@ -15,7 +15,7 @@ const EditIcon: React.FC<{className?: string}> = ({className}) => (
 export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
   const context = useContext(CustomNodeContext);
   if (!context) return null; // Should not happen if used within App
-  const { handleGenerate, handleNodeUpdate, setHoveredNodeId } = context;
+  const { handleGenerate, handleNodeUpdate, setHoveredNodeId, handleDeleteNode } = context;
 
   const [prompt, setPrompt] = useState(data.prompt);
   const responseRef = useRef<HTMLDivElement>(null);
@@ -35,6 +35,12 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
 
   const onEditClick = () => {
     handleNodeUpdate(id, { state: NodeState.EDITING });
+  };
+  
+  const onDeleteClick = () => {
+    if (confirm('Delete this node? This will also remove its edges.')) {
+      handleDeleteNode(id);
+    }
   };
   
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -65,9 +71,14 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
           <>
             <div className="p-4 border-b border-white/10 relative group">
               <p className="text-text-secondary whitespace-pre-wrap">{data.prompt}</p>
-              <button onClick={onEditClick} className="absolute top-2 right-2 p-1.5 rounded-full bg-overlay/50 text-muted opacity-0 group-hover:opacity-100 transition-opacity hover:text-text-primary hover:bg-overlay">
-                <EditIcon className="w-4 h-4" />
-              </button>
+              <div className="absolute top-2 right-2 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button onClick={onEditClick} className="p-1.5 rounded-full bg-overlay/50 text-muted hover:text-text-primary hover:bg-overlay" aria-label="Edit node">
+                  <EditIcon className="w-4 h-4" />
+                </button>
+                <button onClick={onDeleteClick} className="p-1.5 rounded-full bg-red-600/90 text-white hover:bg-red-700" aria-label="Delete node">
+                  ×
+                </button>
+              </div>
             </div>
             <div ref={responseRef} className="p-4 text-text-primary prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto markdown-content">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -79,7 +90,8 @@ export const CustomNode: React.FC<NodeProps<NodeData>> = ({ id, data }) => {
       case NodeState.EDITING:
       default:
         return (
-          <div className="p-4 flex flex-col gap-3">
+          <div className="p-4 flex flex-col gap-3 relative">
+            <button onClick={onDeleteClick} className="absolute top-2 right-2 p-1.5 rounded-full bg-red-600/90 text-white hover:bg-red-700" aria-label="Delete node">×</button>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
