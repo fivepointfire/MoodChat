@@ -2,6 +2,8 @@
 
 A collaborative, graph‑driven, non‑linear conversational app. Nodes are prompts/responses; edges define contextual inheritance. It supports multi‑parent graphs, dynamic rewiring, vector search, real‑time collaboration, and streaming LLM responses.
 
+![header image](./assets/header.png)
+
 ## What it does
 
 - Collaborative Graph‑Based LLM Moodboard
@@ -44,6 +46,8 @@ A collaborative, graph‑driven, non‑linear conversational app. Nodes are prom
   - Node header shows edit and subtle delete (×) controls on hover.
   - Custom edges with a small, subtle (×) at the midpoint to delete an edge.
   - Dedicated Graph Ops panel for batch operations and diagnostics.
+
+  ![dynamic edges](./assets/edges.gif)
 
 ## Architecture
 
