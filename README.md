@@ -191,5 +191,5 @@ Concise, friendly answers with emojis and light Markdown.
 - Port conflicts → change backend `PORT`; Vite auto‑selects a free port.
 
 ## License
-
-MIT (if present). Dependencies under their respective licenses.
+![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)
+This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
